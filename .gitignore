@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
+.wrangler/
+dist/
+data/boe_2b.json
+data/*.tmp
