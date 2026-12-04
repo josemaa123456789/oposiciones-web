@@ -1,0 +1,37 @@
+# Descarga cada mañana los anuncios nuevos del BOE (sección II.B), comprueba que la web se genera
+# y sube data/boe_2b.json.gz. Cloudflare regenera y publica la web con cada subida a main.
+name: Actualizar datos del BOE
+
+on:
+  schedule:
+    - cron: '17 7 * * 1-6'   # lunes a sábado, 07:17 UTC (el BOE sale a primera hora)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-boe
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Descargar los últimos días del BOE
+        run: python3 scripts/descargar.py --dias 5 --textos
+      - name: Comprobar que la web se genera
+        run: python3 src/build.py | tee /tmp/build.log && grep -q '^OK' /tmp/build.log
+      - name: Subir los datos si han cambiado
+        run: |
+          if git diff --quiet -- data/boe_2b.json.gz; then echo "Sin cambios"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/boe_2b.json.gz
+          git commit -m "Datos del BOE: $(date -u +%Y-%m-%d)"
+          git push

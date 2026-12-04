@@ -132,6 +132,33 @@ def categoria(texto):
     return 'otras'
 
 
+# Grupo de clasificación (art. 76 y disp. adic. 6.ª del TREBEP).
+# 1) Literal en el texto («Subgrupo C1», «Grupo A2», «Agrupaciones Profesionales»).
+# 2) Solo si no aparece: deducido de la subescala, donde la equivalencia la fija la ley
+#    (art. 169 del TRRL y disp. trans. 3.ª del TREBEP) y de los cuerpos docentes universitarios (A1).
+GRUPO_RX = re.compile(r'\b(?:sub)?grupo\s*(?:de\s+clasificaci[oó]n\s*(?:profesional\s*)?)?:?\s*(A1|A2|B|C1|C2|E)\b|agrupaci[oó]n(?:es)?\s+profesional', re.I)
+SUBESCALAS = [
+    (r'administraci[oó]n general,?\s+subescala\s+t[eé]cnica\b(?![,\s]+(?:y\s+)?clase)', 'A1'),
+    (r'subescala\s+(?:de\s+)?gesti[oó]n\b', 'A2'),
+    (r'subescala\s+administrativa\b', 'C1'),
+    (r'subescala\s+auxiliar\b(?![^.]{0,30}clase)', 'C2'),
+    (r'subescala\s+subalterna\b', 'AP'),
+    (r't[eé]cnica,?\s+(?:y\s+)?clase\s+superior|clase\s+t[eé]cnicos?\s+superiores?', 'A1'),
+    (r't[eé]cnica,?\s+(?:y\s+)?clase\s+media|clase\s+t[eé]cnicos?\s+medios?', 'A2'),
+    (r'cuerpos?\s+docentes\s+universitarios|catedr[aá]tic[oa]s?\s+de\s+universidad|profesor[ae]s?\s+titulares?\s+de\s+universidad', 'A1'),
+]
+ORDEN_G = ['A1', 'A2', 'B', 'C1', 'C2', 'E', 'AP']
+
+
+def grupos(texto):
+    if not texto: return [], None
+    g = {m.group(1).upper() if m.group(1) else 'AP' for m in GRUPO_RX.finditer(texto)}
+    if g: return sorted(g, key=ORDEN_G.index), 'texto'
+    t = texto.lower()
+    g = {gr for rx, gr in SUBESCALAS if re.search(rx, t)}
+    return (sorted(g, key=ORDEN_G.index), 'subescala') if g else ([], None)
+
+
 def extraer(x):
     t = x.get('texto') or ''
     tit = x['titulo']
@@ -148,10 +175,12 @@ def extraer(x):
     tl = (tit + ' ' + t[:2500]).lower()
     libre, promo = bool(re.search(r'turno (de )?(acceso )?libre|acceso libre|sistema general de acceso libre|turno libre', tl)), 'promoci' in tl and 'interna' in tl
     turno = 'libre y promoción interna' if libre and promo else 'promoción interna' if promo else 'libre' if libre else None
+    gr, gr_origen = grupos(t)
     interno = bool(re.search(r'libre designaci|concurso (general |espec[ií]fico )?de (m[eé]ritos|traslados)|provisi[oó]n de puestos', (tit + ' ' + t[:600]).lower()))
     return {'id': x['id'], 'fecha': x['fecha'], 'tipo': tipo_de(tit), 'titulo': tit, 'dep': x['dep'], 'ep': x.get('ep'),
             'org': org, 'mun': mun, 'prov': prov, 'plazas': pz, 'total': sum(p['n'] for p in pz) or None,
             'cat': categoria(base), 'sistema': sistema, 'turno': turno, 'plazo': plazo, 'interno': interno,
+            'grupos': gr, 'grupo_origen': gr_origen,
             'bases': {'boletin': bo.group(1), 'num': bo.group(2), 'fecha': bo.group(3)} if bo else None,
             'html': x.get('html'), 'pdf': x.get('pdf'), 'resumen': t[:600] if t else None}
 

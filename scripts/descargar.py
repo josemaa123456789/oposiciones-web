@@ -80,7 +80,9 @@ def texto(ident):
 
 def guardar(db):
     tmp = OUT + '.tmp'
-    with gzip.open(tmp, 'wt', compresslevel=9) as f: json.dump(db, f, ensure_ascii=False, separators=(',', ':'))
+    # mtime=0: el mismo contenido da el mismo archivo, así git solo ve cambios reales
+    with open(tmp, 'wb') as raw, gzip.GzipFile(filename='', fileobj=raw, mode='wb', compresslevel=9, mtime=0) as gz:
+        gz.write(json.dumps(db, ensure_ascii=False, separators=(',', ':')).encode())
     os.replace(tmp, OUT)
 
 

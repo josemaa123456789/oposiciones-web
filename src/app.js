@@ -1,5 +1,5 @@
 // Estado del plazo en vivo (abierta, cierra pronto, último día, cerrada), barra de plazo, cuenta atrás,
-// filtros por categoría y buscador de la portada. Todo en el navegador: así no caduca aunque la web no se regenere.
+// filtros por categoría, buscador, convocatorias guardadas (localStorage) y copiar/compartir. Todo en el navegador: así no caduca aunque la web no se regenere.
 {
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -7,7 +7,7 @@
   const fmt = c => `${c.getDate()} ${MES[c.getMonth()]}`;
   const nivel = d => d < 0 ? 'off' : d <= 3 ? 'urg' : d <= 7 ? 'soon' : '';
 
-  document.querySelectorAll('[data-cierre]').forEach(el => {
+  const vivos = root => root.querySelectorAll('[data-cierre]').forEach(el => {
     const c = dia(el.dataset.cierre), d = Math.round((c - hoy) / 864e5), n = nivel(d), f = fmt(c);
     if (el.classList.contains('st')) {
       el.textContent = d < 0 ? `Cerrada el ${f}` : d === 0 ? 'Último día, hoy' : d <= 7 ? `Cierra en ${d} ${d === 1 ? 'día' : 'días'} · ${f}` : `Abierta hasta el ${f}`;
@@ -22,6 +22,66 @@
       if (s) s.textContent = d < 0 ? `el ${f}` : d === 0 ? 'es el último día' : `${d === 1 ? 'día' : 'días'} para el cierre`;
       el.className = 'count' + (n ? ' ' + n : '');
     }
+  });
+  vivos(document);
+
+  // Aviso breve en pantalla
+  const toast = msg => {
+    let t = document.querySelector('.toast');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200);
+  };
+
+  // Convocatorias guardadas: solo en este navegador (localStorage), sin cuentas ni envío de datos
+  const KEY = 'oad-favs';
+  const leer = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  const guardar = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch (e) { return false; } };
+  const escH = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pintar = () => {
+    const favs = leer(), ids = new Set(favs.map(f => f.id));
+    document.querySelectorAll('.fav[data-id]').forEach(b => {
+      const on = ids.has(b.dataset.id);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.title = on ? 'Quitar de guardadas' : 'Guardar';
+      const s = b.querySelector('span'); if (s) s.textContent = on ? 'Guardada · quitar' : 'Guardar convocatoria';
+    });
+    const n = document.getElementById('favn');
+    if (n) { n.hidden = !favs.length; n.textContent = favs.length; }
+    const box = document.getElementById('favs');
+    if (box && favs.length) {
+      const iso = hoy.toISOString().slice(0, 10);
+      const orden = favs.slice().sort((a, b) => ((a.c && a.c >= iso) ? a.c : '9') < ((b.c && b.c >= iso) ? b.c : '9') ? -1 : 1);
+      box.innerHTML = '<ul class="cvs">' + orden.map(f => `<li class="cv t-${escH(f.k)}"><a class="cv-main" href="${escH(f.u)}"><span class="cv-t">${escH(f.t)}</span><span class="cv-org">${escH(f.o)}</span></a>`
+        + `<div class="cv-side"><div class="cv-top">${f.c ? `<span class="st" data-cierre="${escH(f.c)}"></span>` : '<span class="st sd">Plazo en las bases</span>'}`
+        + `<button type="button" class="fav" aria-pressed="true" data-id="${escH(f.id)}" title="Quitar de guardadas" aria-label="Quitar: ${escH(f.t)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button></div></div></li>`).join('') + '</ul>';
+      vivos(box);
+    } else if (box && box.dataset.vacio) box.innerHTML = box.dataset.vacio;
+  };
+  const favBox = document.getElementById('favs'); if (favBox) favBox.dataset.vacio = favBox.innerHTML;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.fav[data-id]'); if (!b) return;
+    e.preventDefault();
+    let favs = leer(); const i = favs.findIndex(f => f.id === b.dataset.id);
+    if (i >= 0) { favs.splice(i, 1); toast('Quitada de tus guardadas'); }
+    else { const d = b.dataset; favs.unshift({ id: d.id, u: d.u, t: d.t, o: d.o, c: d.c, k: d.k }); toast('Guardada en este navegador'); }
+    if (!guardar(favs)) toast('Este navegador no permite guardar');
+    pintar();
+  });
+  window.addEventListener('storage', e => { if (e.key === KEY) pintar(); });
+  pintar();
+
+  // Copiar enlace (y compartir nativo en móvil)
+  document.querySelectorAll('.sh-cp[data-copy]').forEach(b => {
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) {
+      const s = b.querySelector('span'); if (s) s.textContent = 'Compartir…';
+      b.addEventListener('click', () => navigator.share({ title: document.title, url: b.dataset.copy }).catch(() => {}));
+      return;
+    }
+    b.addEventListener('click', () => {
+      const ok = () => { b.classList.add('ok'); toast('Enlace copiado'); setTimeout(() => b.classList.remove('ok'), 1800); };
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(ok, () => toast('No se pudo copiar'));
+      else { const t = document.createElement('textarea'); t.value = b.dataset.copy; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('No se pudo copiar'); } t.remove(); }
+    });
   });
 
   // Filtros por categoría: los chips filtran las filas de su sección

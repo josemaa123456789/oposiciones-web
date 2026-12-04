@@ -1,8 +1,8 @@
 # Oposiciones al Día
 
-Web que lee cada día la sección II.B («Oposiciones y concursos») del BOE y publica una página por convocatoria, con plazas, sistema de acceso, turno, plazo y fecha estimada de cierre, más páginas por categoría, provincia y ayuntamiento, plazos abiertos, novedades y guías. Se financia solo con AdSense.
+Web que lee cada día la sección II.B («Oposiciones y concursos») del BOE y publica una página por convocatoria, con plazas, sistema de acceso, turno, plazo y fecha estimada de cierre, más páginas por categoría, provincia, comunidad autónoma, categoría y provincia, titulación y ayuntamiento; plazos abiertos, calendario de cierres, estadísticas, novedades y guías. Se financia solo con AdSense.
 
-**Estado:** generador y diseño (v2) terminados. Datos desde el 1 de noviembre de 2026 en `data/boe_2b.json.gz`; hay que rellenar el último año. Sin publicar: falta el dominio.
+**Estado:** generador, diseño (v2) y herramientas terminados. Datos desde el 1 de diciembre de 2025 en `data/boe_2b.json.gz` (los textos completos del último año se están descargando). Sin publicar: falta el dominio.
 
 ## Estructura
 
@@ -13,6 +13,8 @@ Web que lee cada día la sección II.B («Oposiciones y concursos») del BOE y p
 | `src/build.py` | Genera la web estática en `dist/` (no versionado) |
 | `src/guias.py` | Guías y fichas por categoría |
 | `src/estilo.css`, `src/app.js`, `src/favicon.svg` | Diseño y comportamiento en el navegador |
+| `src/og.png`, `src/icon-*.png`, `src/apple-touch-icon.png`, `src/manifest.webmanifest` | Imagen para redes, iconos y manifest |
+| `.github/workflows/actualizar.yml` | Actualización diaria automática |
 
 Reglas: nunca inventar plazas ni plazos (lo que no se lee se deja vacío y se enlaza al BOE). Solo AdSense: sin academias ni captación de datos.
 
@@ -28,6 +30,17 @@ Reglas: nunca inventar plazas ni plazos (lo que no se lee se deja vacío y se en
 python3 src/build.py             # web completa en dist/
 python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 ```
+
+## Páginas y herramientas
+
+- **Por comunidad** (`/comunidades`, `/comunidad/…`), **por categoría y provincia** (`/oposiciones/policia-local-en-sevilla`, solo combinaciones con 3 o más convocatorias) y **por titulación** (`/titulacion/…`: sin titulación, ESO, Bachillerato, FP superior, universidad).
+- **Grupo de la plaza:** `extraer.py` lo lee del anuncio o lo deduce de la subescala cuando la ley fija la equivalencia (marcado como deducido en la ficha). Lo que no se lee se deja vacío.
+- **Calendario de cierres** (`/calendario`) y **estadísticas** (`/estadisticas`).
+- **Guardadas** (`/guardadas`): estrella en cada convocatoria; se guarda en `localStorage` del visitante, sin cuentas ni datos enviados.
+- **Calendario personal:** cada convocatoria abierta tiene su `.ics` (`/ics/…`, aviso 3 días antes) y enlace a Google Calendar.
+- **Compartir:** WhatsApp, Telegram y copiar enlace (en móvil, el menú nativo de compartir).
+- **RSS:** `/rss.xml`, `/rss/{categoría}.xml` y `/rss/provincia-{provincia}.xml`; página `/alertas` con todos.
+- **10 guías**, entre ellas oposiciones sin titulación, bolsas e interinos, funcionario o laboral y cupo de discapacidad.
 
 ## Diseño (v2)
 
@@ -49,4 +62,6 @@ python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 
 ## Actualización diaria
 
-Falta automatizarla. Propuesta: un workflow de GitHub Actions que de lunes a sábado ejecute `descargar.py --dias 5 --textos`, compruebe que `build.py` funciona y suba `data/boe_2b.json.gz`. Cloudflare regenera la web con cada subida.
+`.github/workflows/actualizar.yml` se ejecuta de lunes a sábado a las 07:17 UTC (y a mano desde la pestaña Actions): descarga los últimos 5 días del BOE, comprueba que `build.py` termina con «OK» y sube `data/boe_2b.json.gz` solo si ha cambiado (el gzip se escribe sin fecha para que el archivo sea idéntico si no hay novedades). Cloudflare regenera la web con cada subida.
+
+Requisito: en GitHub, Settings > Actions > General > Workflow permissions, dejar «Read and write permissions».

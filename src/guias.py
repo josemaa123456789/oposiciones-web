@@ -49,6 +49,34 @@ GUIAS = [
 <ul><li><b>Concurso de méritos (o de traslados):</b> se valoran la antigüedad, el grado, la formación y otros méritos.</li>
 <li><b>Libre designación:</b> el órgano competente elige a la persona entre los candidatos, normalmente para puestos de confianza o de dirección.</li></ul>
 <p>En esta web estas convocatorias aparecen en una sección propia, <a href="/funcionarios">para funcionarios</a>, separadas de las oposiciones de acceso.</p>'''),
+ dict(slug='oposiciones-sin-titulacion', titulo='Oposiciones sin titulación: las agrupaciones profesionales', resumen='Qué plazas no piden ningún título y cómo encontrarlas.',
+  cuerpo='''<p>La disposición adicional sexta del TREBEP permite que las administraciones tengan <b>agrupaciones profesionales</b> en las que no se exige ninguno de los títulos del sistema educativo. Es lo que antes se llamaba grupo E.</p>
+<ul><li><b>Qué puestos son:</b> suelen ser ordenanzas, conserjes, subalternos, peones, operarios o personal de limpieza. La subescala subalterna de la Administración local pertenece a este grupo.</li>
+<li><b>Qué se exige:</b> los requisitos generales del artículo 56 (nacionalidad, edad, capacidad, no estar inhabilitado). Algunas bases piden además un carné de conducir u otra acreditación relacionada con el puesto.</li>
+<li><b>Cómo son las pruebas:</b> normalmente un examen sencillo de temario general y una prueba práctica del oficio. Al haber pocas plazas y muchos aspirantes, la competencia suele ser alta.</li></ul>
+<p>Hay muchas plazas de oficios que se convocan como personal laboral y no como funcionario: también aparecen aquí si el anuncio sale en el BOE. Mira la lista en <a href="/titulacion/sin-titulacion">oposiciones sin titulación</a>.</p>'''),
+ dict(slug='bolsas-de-empleo-e-interinos', titulo='Bolsas de empleo e interinidades', resumen='Cómo trabajar en la administración sin plaza fija, y cuánto puede durar.',
+  cuerpo='''<p>Además de las plazas fijas, las administraciones nombran <b>funcionarios interinos</b> para cubrir necesidades urgentes. El artículo 10 del TREBEP solo lo permite en cuatro casos:</p>
+<ol><li>Plazas vacantes que no se pueden cubrir con funcionarios de carrera. Desde la reforma de 2021, la interinidad en una vacante no puede durar más de tres años, salvo excepciones.</li>
+<li>Sustituir transitoriamente a la persona titular de la plaza.</li>
+<li>Ejecutar programas de carácter temporal, de tres años como máximo (ampliables doce meses más si lo permite su ley).</li>
+<li>Exceso o acumulación de tareas, por un máximo de nueve meses dentro de un periodo de dieciocho.</li></ol>
+<p>La selección debe ser ágil, pero respetando la igualdad, el mérito, la capacidad y la publicidad. Por eso muchas administraciones crean <b>bolsas de empleo</b>: listas ordenadas de candidatos, a menudo formadas con quienes aprobaron algún examen de una oposición sin conseguir plaza, a los que se llama por orden cuando hace falta.</p>
+<p>Las bolsas se convocan sobre todo en los boletines provinciales y autonómicos, y no siempre llegan al BOE. Si te interesa un organismo, consulta su sede electrónica.</p>'''),
+ dict(slug='funcionario-o-personal-laboral', titulo='Funcionario, interino o personal laboral: diferencias', resumen='Las clases de empleado público y qué cambia en cada una.',
+  cuerpo='''<p>El artículo 8 del TREBEP distingue cuatro clases de empleados públicos:</p>
+<ul><li><b>Funcionarios de carrera</b> (artículo 9): vinculados por una relación regulada por el derecho administrativo. Solo ellos pueden ejercer funciones que implican potestades públicas o la salvaguardia de los intereses generales, como la inspección, la policía o la fe pública.</li>
+<li><b>Funcionarios interinos</b> (artículo 10): ocupan un puesto de funcionario de forma temporal, en los casos que permite la ley.</li>
+<li><b>Personal laboral</b> (artículo 11): tiene un contrato de trabajo regido por la legislación laboral y el convenio colectivo. Puede ser fijo, por tiempo indefinido o temporal. Es habitual en oficios, mantenimiento, servicios sociales o instalaciones deportivas.</li>
+<li><b>Personal eventual</b> (artículo 12): de confianza o asesoramiento especial, nombrado libremente y sin oposición. Cesa cuando cesa la autoridad que lo nombró.</li></ul>
+<p>Para el personal laboral fijo también hay procesos selectivos con los mismos principios (igualdad, mérito, capacidad y publicidad), y el anuncio indica si la plaza es de funcionario o laboral. Los grupos A1 a E son de funcionarios; el personal laboral se clasifica según su convenio.</p>'''),
+ dict(slug='cupo-de-discapacidad', titulo='El cupo de reserva para personas con discapacidad', resumen='Qué parte de las plazas se reserva y qué adaptaciones puedes pedir.',
+  cuerpo='''<p>El artículo 59 del TREBEP obliga a reservar en cada oferta de empleo público <b>al menos el 7 % de las vacantes</b> para personas con discapacidad, entendida como un grado reconocido igual o superior al 33 %.</p>
+<ul><li>Dentro de ese cupo, <b>al menos el 2 % de las plazas</b> se reserva a personas con discapacidad intelectual, y el resto a personas con cualquier otro tipo de discapacidad.</li>
+<li>Para optar al cupo hay que indicarlo en la solicitud y acreditar el grado de discapacidad, como digan las bases.</li>
+<li>Se pueden pedir <b>adaptaciones razonables</b> de tiempos y medios para hacer las pruebas (más tiempo, formatos accesibles, ayuda técnica) y, una vez aprobada la oposición, adaptaciones del puesto de trabajo.</li>
+<li>Si las plazas reservadas no se cubren, algunas normas permiten acumularlas a la oferta siguiente o pasarlas al turno general: depende de cada administración.</li></ul>
+<p>Cuántas plazas de cada convocatoria son de cupo de discapacidad lo dicen las bases, y a veces también el anuncio del BOE: el texto completo del anuncio está en cada ficha de esta web.</p>'''),
 ]
 
 # Fichas por categoría: qué es, grupo habitual, pruebas típicas. Lo concreto siempre en las bases.
