@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera la web «Oposiciones al Día» a partir de data/boe_2b.json(.gz) (anuncios del BOE, sección II.B).
+"""Genera la web «Plaza Abierta» a partir de data/boe_2b.json(.gz) (anuncios del BOE, sección II.B).
 
 Uso:
   python3 src/build.py              # web completa en dist/
@@ -15,8 +15,8 @@ sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 from extraer import extraer, slug, genero, CATEGORIAS  # noqa: E402
 from guias import GUIAS, FICHAS  # noqa: E402
 
-SITE = 'Oposiciones al Día'  # nombre provisional
-DOMAIN = os.environ.get('SITE_URL', 'https://oposicionesaldia.es').rstrip('/')
+SITE = 'Plaza Abierta'
+DOMAIN = os.environ.get('SITE_URL', 'https://plazaabierta.com').rstrip('/')
 ADSENSE = os.environ.get('ADSENSE_CLIENT', '')  # p. ej. ca-pub-1234567890123456
 OUT = os.path.join(ROOT, 'dist')
 PREVIEW = '--preview' in sys.argv
@@ -223,7 +223,7 @@ def ad(slot):
             f'data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({{}});</script></div></div>')
 
 
-LOGO = lambda: f'<a class="logo" href="{U()}"><span class="mark">{ic("check")}</span><span>Oposiciones <b>al Día</b></span></a>'
+LOGO = lambda: f'<a class="logo" href="{U()}"><span class="mark">{ic("check")}</span><span>Plaza <b>Abierta</b></span></a>'
 
 
 def seccion(path):
@@ -488,8 +488,8 @@ def ics_bytes(c):
 
     def esc(x): return x.replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\n', '\\n')
     url = DOMAIN + '/' + url_c(c)
-    uid = c['id'].lower() + '@oposicionesaldia'
-    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Oposiciones al Dia//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    uid = c['id'].lower() + '@plazaabierta'
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plaza Abierta//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
              'UID:' + uid, 'DTSTAMP:' + HOY.strftime('%Y%m%d') + 'T070000Z',
              'DTSTART;VALUE=DATE:' + cl.strftime('%Y%m%d'), 'DTEND;VALUE=DATE:' + (cl + dt.timedelta(days=1)).strftime('%Y%m%d'),
              'SUMMARY:' + esc('Cierra el plazo: ' + lab),

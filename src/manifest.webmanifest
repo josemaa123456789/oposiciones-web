@@ -1,6 +1,6 @@
 {
-  "name": "Oposiciones al Día",
-  "short_name": "Oposiciones",
+  "name": "Plaza Abierta",
+  "short_name": "Plaza Abierta",
   "description": "Convocatorias de oposiciones publicadas cada día en el BOE, con plazas, plazos y bases.",
   "lang": "es",
   "start_url": "/",

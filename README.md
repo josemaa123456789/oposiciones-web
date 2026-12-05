@@ -1,8 +1,8 @@
-# Oposiciones al Día
+# Plaza Abierta
 
 Web que lee cada día la sección II.B («Oposiciones y concursos») del BOE y publica una página por convocatoria, con plazas, sistema de acceso, turno, plazo y fecha estimada de cierre, más páginas por categoría, provincia, comunidad autónoma, categoría y provincia, titulación y ayuntamiento; plazos abiertos, calendario de cierres, estadísticas, novedades y guías. Se financia solo con AdSense.
 
-**Estado:** generador, diseño (v2) y herramientas terminados. Datos desde el 1 de diciembre de 2025 en `data/boe_2b.json.gz` (los textos completos del último año se están descargando). Sin publicar: falta el dominio.
+**Estado:** generador, diseño (v2) y herramientas terminados. Datos desde el 1 de diciembre de 2025 en `data/boe_2b.json.gz` con los textos completos del último año. Sin publicar. Dominio elegido: plazaabierta.com.
 
 ## Estructura
 
@@ -54,7 +54,7 @@ python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 
 ## Publicar
 
-1. Comprar el dominio y ponerlo en `SITE_URL` (variable de compilación en Cloudflare).
+1. Comprar plazaabierta.com y conectarlo al Worker en Cloudflare (`SITE_URL` ya vale `https://plazaabierta.com` por defecto).
 2. Cloudflare > Workers y Pages > Crear > Importar repositorio `oposiciones-web` (directorio raíz: la raíz del repositorio; usa `wrangler.jsonc`).
 3. Rellenar titular, NIF y correo del aviso legal (`TIT`, `NIF`, `MAIL` en `src/build.py`).
 4. Google Search Console: dar de alta el dominio y enviar `sitemap.xml`.

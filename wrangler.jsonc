@@ -1,5 +1,5 @@
 {
-  // Web «Oposiciones al Día»: archivos estáticos generados desde data/boe_2b.json.gz.
+  // Web «Plaza Abierta» (plazaabierta.com): archivos estáticos generados desde data/boe_2b.json.gz.
   // En Cloudflare: Workers y Pages > Crear > Importar repositorio > oposiciones-web (directorio raíz: la raíz del repositorio).
   // Variables de compilación opcionales: SITE_URL (dominio) y ADSENSE_CLIENT (ca-pub-...).
   "name": "oposiciones-al-dia",
