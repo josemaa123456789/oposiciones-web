@@ -233,6 +233,9 @@ def seccion(path):
             'calendario': 'cal', 'guardadas': 'fav'}.get(s)
 
 
+CF_BEACON = '''<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "fa64455830f349d59e62a8416d769570"}'></script>'''  # Cloudflare Web Analytics (sin cookies)
+
+
 def head(title, desc, path, extra='', noindex=False, rss=None):
     canon = DOMAIN + '/' + path if path else DOMAIN + '/'
     ads = f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={ADSENSE}" crossorigin="anonymous"></script>' if ADSENSE else ''
@@ -248,7 +251,7 @@ def head(title, desc, path, extra='', noindex=False, rss=None):
 <title>{E(title)}</title><meta name="description" content="{E(desc)}"><link rel="canonical" href="{canon}">{'<meta name="robots" content="noindex">' if noindex else ''}
 <meta name="theme-color" content="#0c1a3d"><meta property="og:image" content="{DOMAIN}/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta property="og:type" content="website"><meta property="og:title" content="{E(title)}"><meta property="og:description" content="{E(desc)}"><meta property="og:url" content="{canon}"><meta property="og:site_name" content="{SITE}"><meta property="og:locale" content="es_ES">
 <link rel="icon" href="{base}favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="{base}apple-touch-icon.png"><link rel="manifest" href="{base}manifest.webmanifest">{feed}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="{base}estilo.css">{ads}{extra}</head><body>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="{base}estilo.css">{ads}{CF_BEACON}{extra}</head><body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <header class="top"><div class="w topin">{LOGO()}
 <nav class="menu" aria-label="Principal">{nav}<a class="btn btn-acc btn-sm" href="{U('calendario')}">{ic('cal')}Calendario</a></nav></div></header>'''
