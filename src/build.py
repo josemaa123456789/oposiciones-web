@@ -17,7 +17,7 @@ from guias import GUIAS, FICHAS  # noqa: E402
 
 SITE = 'Plaza Abierta'
 DOMAIN = os.environ.get('SITE_URL', 'https://plazaabierta.com').rstrip('/')
-ADSENSE = os.environ.get('ADSENSE_CLIENT', '')  # p. ej. ca-pub-1234567890123456
+ADSENSE = os.environ.get('ADSENSE_CLIENT', 'ca-pub-2923855278815770')  # ID de editor de AdSense (público, no es una clave)
 OUT = os.path.join(ROOT, 'dist')
 PREVIEW = '--preview' in sys.argv
 MAX = int(sys.argv[sys.argv.index('--max') + 1]) if '--max' in sys.argv else None
@@ -217,8 +217,13 @@ KP = {k: v for k, v in KP.items() if len(v) >= 3}
 
 
 # ---------------- plantilla
+# Bloques de anuncio fijos: los números de bloque de ad() son de ejemplo. Mientras no existan bloques
+# reales en AdSense se queda en False y la web solo carga el script (sirve para la revisión y los anuncios automáticos).
+BLOQUES_FIJOS = os.environ.get('ADSENSE_BLOQUES', '') == '1'
+
+
 def ad(slot):
-    if not ADSENSE: return ''
+    if not ADSENSE or not BLOQUES_FIJOS: return ''
     return (f'<div class="w"><div class="ad" aria-label="Publicidad"><span>Publicidad</span><ins class="adsbygoogle" style="display:block" data-ad-client="{ADSENSE}" '
             f'data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({{}});</script></div></div>')
 
@@ -238,7 +243,8 @@ CF_BEACON = '''<script defer src="https://static.cloudflareinsights.com/beacon.m
 
 def head(title, desc, path, extra='', noindex=False, rss=None):
     canon = DOMAIN + '/' + path if path else DOMAIN + '/'
-    ads = f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={ADSENSE}" crossorigin="anonymous"></script>' if ADSENSE else ''
+    ads = (f'<meta name="google-adsense-account" content="{ADSENSE}">'
+           f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={ADSENSE}" crossorigin="anonymous"></script>') if ADSENSE else ''
     base = '' if PREVIEW else '/'
     sec = seccion(path)
     cur = ' aria-current="page"'
