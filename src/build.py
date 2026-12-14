@@ -238,7 +238,10 @@ def seccion(path):
             'calendario': 'cal', 'guardadas': 'fav'}.get(s)
 
 
-CF_BEACON = '''<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "fa64455830f349d59e62a8416d769570"}'></script>'''  # Cloudflare Web Analytics (sin cookies)
+# Cloudflare Web Analytics (sin cookies): lo inyecta Cloudflare solo en cada página (modo automático).
+# No añadir aquí el fragmento manual: del 09/12 al 14/12/2026 convivieron los dos en la misma página
+# y el contador dejó de registrar visitas. Con un único fragmento (el automático) vuelve a contar.
+CF_BEACON = ''
 
 
 def head(title, desc, path, extra='', noindex=False, rss=None):
