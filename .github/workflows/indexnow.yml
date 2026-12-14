@@ -1,0 +1,32 @@
+# Avisa a Bing y al resto de buscadores IndexNow de las páginas nuevas o cambiadas.
+# Se lanza tras cada subida a main (espera a que Cloudflare publique) y una vez al día,
+# porque las subidas del robot de datos no disparan otros flujos.
+name: Avisar a los buscadores (IndexNow)
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '40 9 * * *'
+  workflow_dispatch:
+    inputs:
+      todo:
+        description: 'Enviar todas las URL del sitemap'
+        type: boolean
+        default: false
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: true
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar a que Cloudflare publique
+        if: github.event_name == 'push'
+        run: sleep 180
+      - name: Enviar a IndexNow
+        run: python3 scripts/indexnow.py https://plazaabierta.com 9f3c2a7e5b8d4f61a0c7e2b9d5f3a184 --dias 2 ${{ inputs.todo && '--todo' || '' }}
