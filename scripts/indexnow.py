@@ -51,8 +51,16 @@ for i in range(0, len(urls), 10000):
     cuerpo = json.dumps({'host': host, 'key': a.clave, 'keyLocation': f'{sitio}/{a.clave}.txt', 'urlList': lote}).encode()
     req = urllib.request.Request('https://api.indexnow.org/indexnow', data=cuerpo, method='POST',
                                  headers={**UA, 'Content-Type': 'application/json; charset=utf-8'})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r: print(f'Lote {i // 10000 + 1}: {len(lote)} URL -> HTTP {r.status}')
-    except urllib.error.HTTPError as e:
-        print(f'Lote {i // 10000 + 1}: HTTP {e.code} {e.read()[:200]!r}')
-        if e.code not in (200, 202): sys.exit(1)
+    for intento in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                print(f'Lote {i // 10000 + 1}: {len(lote)} URL -> HTTP {r.status}'); break
+        except urllib.error.HTTPError as e:
+            txt = e.read()[:200]
+            print(f'Lote {i // 10000 + 1}: HTTP {e.code} {txt!r}')
+            # Las primeras veces IndexNow aún está comprobando la clave: se espera y se reintenta.
+            if e.code == 403 and intento < 3:
+                time.sleep(90); continue
+            if e.code == 403:
+                print('::warning::IndexNow aún no ha validado la clave; se reenviará en la próxima ejecución.'); break
+            sys.exit(1)
