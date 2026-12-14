@@ -165,11 +165,30 @@ def nombre(c):
     return lab, org
 
 
+def titulo_conv(c, con_fecha=False):
+    """Título de la página de una convocatoria. Sin municipio se añade el organismo, y si aun así se repite, la fecha del BOE."""
+    lab, org = nombre(c)
+    base = f'{lab} en {c["mun"]}' + (f' ({c["prov"]})' if c['prov'] else '') if c['mun'] else lab
+    if not c['mun'] and org and org.lower() not in base.lower():
+        o = org if len(org) <= 60 else org[:60].rsplit(' ', 1)[0] + '…'
+        base += f' · {o}'
+    if con_fecha:
+        base += f' ({c["id"]})'
+    return f'{base} | Oposiciones {dt.date.fromisoformat(c["fecha"]).year}'
+
+
+def titulos_unicos(cs):
+    vistos = collections.Counter(titulo_conv(c) for c in cs)
+    return {c['id']: titulo_conv(c, con_fecha=vistos[titulo_conv(c)] > 1) for c in cs}
+
+
 def url_c(c):
     lab, org = nombre(c)
     return f"convocatoria/{c['id'].lower()}-{slug(lab + ' ' + (c['mun'] or org or ''))[:70].strip('-')}"
 
 
+TITULOS, LASTMOD = {}, {}
+INDEXNOW_KEY = '9f3c2a7e5b8d4f61a0c7e2b9d5f3a184'
 PROVS = collections.defaultdict(list); MUNS = collections.defaultdict(list); CATS = collections.defaultdict(list)
 for c in ACCESO:
     if c['prov']: PROVS[c['prov']].append(c)
@@ -374,7 +393,7 @@ def write(path, txt):
 def pagina_conv(c):
     lab, org = nombre(c); t, icono = tono(c['cat'])
     sub = f' en {c["mun"]}' if c['mun'] else ''
-    title = f'{lab}{sub}' + (f' ({c["prov"]})' if c['prov'] and c['mun'] else '') + f' | Oposiciones {dt.date.fromisoformat(c["fecha"]).year}'
+    title = TITULOS.get(c['id']) or titulo_conv(c)
     desc = f'{lab}. {org}. ' + (f'Plazo de {c["plazo"]["n"]} días {c["plazo"]["clase"]} desde el {fecha(c["fecha"])}.' if c['plazo'] else f'Publicado en el BOE el {fecha(c["fecha"])}.')
     boe = f'<a class="btn btn-lg btn-block" href="{E(c["html"])}" rel="nofollow">{ic("ext")}Ver el anuncio en el BOE</a>' if c['html'] else ''
     pdf = f'<a class="btn btn-out btn-block" href="{E(c["pdf"])}" rel="nofollow">{ic("down")}Descargar el PDF</a>' if c['pdf'] else ''
@@ -487,7 +506,9 @@ def pagina_listado(path, h1, lede, cs, crumbs_items, desc, ficha='', extra='', k
     kpis = (f'<dl class="kpis"><div><dt>Plazo abierto</dt><dd>{num(len(ab))}</dd></div><div><dt>{k2[0]}</dt><dd>{num(k2[1])}</dd></div>'
             f'<div><dt>Plazas anunciadas</dt><dd>{num(sum(c["total"] or 0 for c in cs))}</dd></div></dl>')
     call = (f'<section class="w sec t-{tono_ph}"><div class="callout"><span class="ico">{ic("info")}</span><div><h2>Qué tienes que saber</h2><p>{ficha}</p></div></div></section>') if ficha else ''
-    return (head(f'{h1} | {SITE}', desc, path, rss=rss) + '<main id="main">' + ph(crumbs_items, E(h1), lede, tono_ph, icono, kpis) + call
+    if cs: LASTMOD[path] = max(c['fecha'] for c in cs)
+    t_h1 = f'{h1} {HOY.year}' if h1.startswith('Oposiciones') and str(HOY.year) not in h1 else h1
+    return (head(f'{t_h1} | {SITE}', desc, path, rss=rss) + '<main id="main">' + ph(crumbs_items, E(h1), lede, tono_ph, icono, kpis) + call
             + f'''<section class="w sec">{sec_h(f'Con plazo abierto <span class="badge t-verde">{num(len(ab))}</span>', 'Las primeras son las que cierran antes.' if ord_abiertas is not None else '')}
 {filtros(ab) if con_filtros else ''}{lista(ab, 'Ahora mismo no hay convocatorias con el plazo abierto. Abajo tienes las más recientes.', con_tag=not k)}</section>{ad('1000000002')}
 {f'<section class="w sec">{sec_h("Convocatorias recientes", "Con el plazo cerrado o con el plazo en las bases.")}{lista(resto, con_tag=not k)}</section>' if resto else ''}{extra}</main>''' + foot())
@@ -762,8 +783,9 @@ if __name__ == '__main__':
     for f in ('estilo.css', 'app.js', 'favicon.svg', 'og.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'):
         if os.path.exists(os.path.join(HERE, f)): shutil.copy(os.path.join(HERE, f), OUT)
     urls = ['']
+    TITULOS.update(titulos_unicos(CONV))
     for c in CONV:
-        write(url_c(c), pagina_conv(c)); urls.append(url_c(c))
+        write(url_c(c), pagina_conv(c)); urls.append(url_c(c)); LASTMOD[url_c(c)] = c['fecha']
     abiertas_de = lambda cs: sum(1 for c in cs if abierta(c))
     # categorías
     cats = sorted(CATS, key=lambda k: (k == 'otras', -len(CATS[k])))
@@ -898,6 +920,8 @@ if __name__ == '__main__':
     if ADSENSE: open(os.path.join(OUT, 'ads.txt'), 'w').write(f'google.com, {ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n')
     open(os.path.join(OUT, 'robots.txt'), 'w').write(f'User-agent: *\nAllow: /\nSitemap: {DOMAIN}/sitemap.xml\n')
     open(os.path.join(OUT, 'sitemap.xml'), 'w').write('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-        + ''.join(f'<url><loc>{DOMAIN}/{u}</loc><lastmod>{HOY.isoformat()}</lastmod></url>' for u in dict.fromkeys(urls)) + '</urlset>')
+        + ''.join(f'<url><loc>{DOMAIN}/{u}</loc><lastmod>{LASTMOD.get(u, HOY.isoformat())}</lastmod></url>' for u in dict.fromkeys(urls)) + '</urlset>')
+    # IndexNow (Bing, Yandex, Seznam…): fichero de clave público; scripts/indexnow.py avisa de las URL nuevas.
+    open(os.path.join(OUT, f'{INDEXNOW_KEY}.txt'), 'w').write(INDEXNOW_KEY)
     print(f'OK: {len(CONV)} convocatorias ({len(ACCESO)} de acceso, {len(INTERNO)} para funcionarios), {len(ab)} abiertas, {len(CATS)} categorías, '
           f'{len(PROVS)} provincias, {len(MUNS)} ayuntamientos, {len(urls)} URLs -> {OUT}')
