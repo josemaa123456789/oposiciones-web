@@ -117,5 +117,8 @@
     q.addEventListener('keydown', e => { if (e.key === 'Escape') res.hidden = true; });
     document.addEventListener('click', e => { if (!form.contains(e.target)) res.hidden = true; });
     form.addEventListener('submit', e => { if (hits[0]) { e.preventDefault(); location.href = hits[0][2]; } });
+    // Búsqueda desde la URL (?q=…), la que anuncia la SearchAction de la portada
+    const q0 = new URLSearchParams(location.search).get('q');
+    if (q0) { q.value = q0; load().then(show).catch(() => {}); }
   }
 }
