@@ -238,7 +238,9 @@ def seccion(path):
             'calendario': 'cal', 'guardadas': 'fav'}.get(s)
 
 
-CF_BEACON = '''<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "fa64455830f349d59e62a8416d769570"}'></script>'''  # Cloudflare Web Analytics (sin cookies)
+# Contador manual de Cloudflare Web Analytics desactivado el 14/12/2026: desde que se puso (09/12) no se registró ninguna visita.
+# Se vuelve al contador automático de Cloudflare, que sí contaba hasta el 09/12. Token anterior: fa64455830f349d59e62a8416d769570
+CF_BEACON = ''
 
 
 def head(title, desc, path, extra='', noindex=False, rss=None):
