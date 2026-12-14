@@ -34,6 +34,10 @@ python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 ## Páginas y herramientas
 
 - **Por comunidad** (`/comunidades`, `/comunidad/…`), **por categoría y provincia** (`/oposiciones/policia-local-en-sevilla`, solo combinaciones con 3 o más convocatorias) y **por titulación** (`/titulacion/…`: sin titulación, ESO, Bachillerato, FP superior, universidad).
+- **Por categoría y comunidad** (`/oposiciones/policia-local-en-andalucia`): solo comunidades de varias provincias y combinaciones con 3 o más convocatorias en el último año (`CAKP`).
+- **Contenido pobre fuera del índice:** los listados sin convocatorias abiertas y con menos de 2 en el último año (`pobre()`) llevan `noindex` y no van al sitemap; también las comunidades de una sola provincia, que repiten la página de la provincia.
+- **Títulos y descripciones:** «Oposiciones Ayuntamiento de X 2026», «Oposiciones de <categoría> en <provincia> 2026»…, con el año de `HOY`; las descripciones (120-155 caracteres) llevan las cifras de la página.
+- **`/llms.txt`:** qué es la web, de dónde salen los datos y las secciones principales con su URL.
 - **Grupo de la plaza:** `extraer.py` lo lee del anuncio o lo deduce de la subescala cuando la ley fija la equivalencia (marcado como deducido en la ficha). Lo que no se lee se deja vacío.
 - **Calendario de cierres** (`/calendario`) y **estadísticas** (`/estadisticas`).
 - **Guardadas** (`/guardadas`): estrella en cada convocatoria; se guarda en `localStorage` del visitante, sin cuentas ni datos enviados.

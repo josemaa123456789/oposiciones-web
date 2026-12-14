@@ -182,12 +182,27 @@ def titulos_unicos(cs):
     return {c['id']: titulo_conv(c, con_fecha=vistos[titulo_conv(c)] > 1) for c in cs}
 
 
+def desc_conv(c, con_ref=False):
+    """Descripción de la ficha (155 caracteres como máximo). Si se repite, lleva la referencia del BOE."""
+    lab, org = nombre(c)
+    cola = (f' Plazo de {c["plazo"]["n"]} días {c["plazo"]["clase"]} desde el {fecha(c["fecha"])}.' if c['plazo'] else f' Publicado en el BOE el {fecha(c["fecha"])}.')
+    if con_ref: cola += f' Ref. {c["id"]}.'
+    cab, cabe = f'{lab}. {org}.', 155 - len(cola)
+    if len(cab) > cabe: cab = cab[:cabe - 1].rsplit(' ', 1)[0].rstrip(',.;:(') + '…'
+    return ajusta_desc(cab + cola, ('Requisitos, plazo y enlace a las bases.', 'Datos del BOE.'))
+
+
+def descs_unicas(cs):
+    vistos = collections.Counter(desc_conv(c) for c in cs)
+    return {c['id']: desc_conv(c, con_ref=vistos[desc_conv(c)] > 1) for c in cs}
+
+
 def url_c(c):
     lab, org = nombre(c)
     return f"convocatoria/{c['id'].lower()}-{slug(lab + ' ' + (c['mun'] or org or ''))[:70].strip('-')}"
 
 
-TITULOS, LASTMOD = {}, {}
+TITULOS, DESCS, LASTMOD = {}, {}, {}
 INDEXNOW_KEY = '9f3c2a7e5b8d4f61a0c7e2b9d5f3a184'
 PROVS = collections.defaultdict(list); MUNS = collections.defaultdict(list); CATS = collections.defaultdict(list)
 for c in ACCESO:
@@ -233,6 +248,49 @@ for c in ACCESO:
     if c['prov'] and c['cat'] != 'otras': KP[(c['cat'], c['prov'])].append(c)
     for t in {TIT_DE[g] for g in c['grupos']}: TITS[t].append(c)
 KP = {k: v for k, v in KP.items() if len(v) >= 3}
+ANIO = (HOY - dt.timedelta(days=365)).isoformat()  # «último año»: los 365 días anteriores a HOY
+
+
+def recientes(cs): return sum(1 for c in cs if c['fecha'] >= ANIO)
+
+
+def pobre(cs):
+    """Sin convocatorias abiertas y con menos de 2 en el último año: contenido pobre (noindex y fuera del sitemap)."""
+    return not any(abierta(c) for c in cs) and recientes(cs) < 2
+
+
+# Comunidades de una sola provincia: su página repite la de la provincia (noindex) y no tienen páginas categoría x comunidad.
+UNIPROV = {ca for ca, ps in COMUNIDADES.items() if len(ps) == 1}
+url_kca = lambda k, ca: f'oposiciones/{k}-en-{slug(ca)}'
+CAKP = collections.defaultdict(list)
+for c in ACCESO:
+    _ca = CCAA_DE.get(c['prov'])
+    if _ca and _ca not in UNIPROV and c['cat'] != 'otras': CAKP[(c['cat'], _ca)].append(c)
+CAKP = {k: v for k, v in CAKP.items() if recientes(v) >= 3}  # solo combinaciones con 3 o más convocatorias en el último año
+assert not {url_kca(k, ca) for k, ca in CAKP} & {url_kp(k, p) for k, p in KP}
+MUN_DUP = {m for m, n in collections.Counter(m for m, _ in MUNS).items() if n > 1}  # mismo nombre en dos provincias
+NOINDEX = set()
+
+
+def pl(n, uno, varios): return f'{num(n)} {uno if n == 1 else varios}'
+
+
+def ajusta_desc(base, colas=('Plazos y bases de cada una.', 'Actualizado cada día con el BOE.', 'Fechas de cierre y enlace oficial.')):
+    """Descripción de 120 a 155 caracteres: añade frases de cola mientras quepan y recorta si se pasa."""
+    d = base
+    for x in colas:
+        if len(d) >= 120: break
+        if len(d) + 1 + len(x) <= 155: d += ' ' + x
+    if len(d) > 155: d = d[:154].rsplit(' ', 1)[0].rstrip(',.;:') + '…'
+    return d
+
+
+def desc_listado(sujeto, cs, ab):
+    na, pz = len(ab), sum(c['total'] or 0 for c in cs)
+    ab_txt = f'{num(na)} con el plazo abierto hoy' if na else 'ninguna con el plazo abierto hoy'
+    d = f'{sujeto}: {pl(len(cs), "convocatoria", "convocatorias")} en el BOE' + (f' con {pl(pz, "plaza", "plazas")}' if pz else '') + f', {ab_txt}.'
+    if len(d) > 155: d = f'{sujeto}: {pl(na, "convocatoria abierta", "convocatorias abiertas")} hoy.'
+    return ajusta_desc(d)
 
 
 # ---------------- plantilla
@@ -394,7 +452,7 @@ def pagina_conv(c):
     lab, org = nombre(c); t, icono = tono(c['cat'])
     sub = f' en {c["mun"]}' if c['mun'] else ''
     title = TITULOS.get(c['id']) or titulo_conv(c)
-    desc = f'{lab}. {org}. ' + (f'Plazo de {c["plazo"]["n"]} días {c["plazo"]["clase"]} desde el {fecha(c["fecha"])}.' if c['plazo'] else f'Publicado en el BOE el {fecha(c["fecha"])}.')
+    desc = DESCS.get(c['id']) or desc_conv(c)
     boe = f'<a class="btn btn-lg btn-block" href="{E(c["html"])}" rel="nofollow">{ic("ext")}Ver el anuncio en el BOE</a>' if c['html'] else ''
     pdf = f'<a class="btn btn-out btn-block" href="{E(c["pdf"])}" rel="nofollow">{ic("down")}Descargar el PDF</a>' if c['pdf'] else ''
     if c['plazo']:
@@ -498,17 +556,21 @@ def pagina_conv(c):
 {rel_html}</main>''' + foot())
 
 
-def pagina_listado(path, h1, lede, cs, crumbs_items, desc, ficha='', extra='', k=None, icono=None, con_filtros=False, tono_ph='azul', ord_abiertas=None, rss=None):
+def pagina_listado(path, h1, lede, cs, crumbs_items, desc, ficha='', extra='', k=None, icono=None, con_filtros=False, tono_ph='azul', ord_abiertas=None, rss=None, noindex=False):
+    """desc: texto fijo, o None para generarla con las cifras de la página (sujeto = h1 con el año)."""
     ab = ord_abiertas if ord_abiertas is not None else [c for c in cs if abierta(c)]
+    if noindex: NOINDEX.add(path)
     resto = [c for c in cs if not abierta(c)][:60]
     if k: tono_ph, icono = tono(k)
-    k2 = ('Cierran en 7 días', sum(1 for c in ab if dias(c) <= 7)) if ord_abiertas is not None else ('Último año', len(cs))
+    k2 = ('Cierran en 7 días', sum(1 for c in ab if dias(c) <= 7)) if ord_abiertas is not None else ('Último año', recientes(cs))
     kpis = (f'<dl class="kpis"><div><dt>Plazo abierto</dt><dd>{num(len(ab))}</dd></div><div><dt>{k2[0]}</dt><dd>{num(k2[1])}</dd></div>'
             f'<div><dt>Plazas anunciadas</dt><dd>{num(sum(c["total"] or 0 for c in cs))}</dd></div></dl>')
     call = (f'<section class="w sec t-{tono_ph}"><div class="callout"><span class="ico">{ic("info")}</span><div><h2>Qué tienes que saber</h2><p>{ficha}</p></div></div></section>') if ficha else ''
     if cs: LASTMOD[path] = max(c['fecha'] for c in cs)
     t_h1 = f'{h1} {HOY.year}' if h1.startswith('Oposiciones') and str(HOY.year) not in h1 else h1
-    return (head(f'{t_h1} | {SITE}', desc, path, rss=rss) + '<main id="main">' + ph(crumbs_items, E(h1), lede, tono_ph, icono, kpis) + call
+    titulo = f'{t_h1} | {SITE}' if len(t_h1) + len(SITE) + 3 <= 65 else t_h1
+    if desc is None: desc = desc_listado(t_h1, cs, ab)
+    return (head(titulo, desc, path, rss=rss, noindex=noindex) + '<main id="main">' + ph(crumbs_items, E(t_h1), lede, tono_ph, icono, kpis) + call
             + f'''<section class="w sec">{sec_h(f'Con plazo abierto <span class="badge t-verde">{num(len(ab))}</span>', 'Las primeras son las que cierran antes.' if ord_abiertas is not None else '')}
 {filtros(ab) if con_filtros else ''}{lista(ab, 'Ahora mismo no hay convocatorias con el plazo abierto. Abajo tienes las más recientes.', con_tag=not k)}</section>{ad('1000000002')}
 {f'<section class="w sec">{sec_h("Convocatorias recientes", "Con el plazo cerrado o con el plazo en las bases.")}{lista(resto, con_tag=not k)}</section>' if resto else ''}{extra}</main>''' + foot())
@@ -651,16 +713,21 @@ def paginas_extra(ab):
         chips = ''.join(f'<a class="chip" href="{U(url_p(p))}">{ic("pin")}{E(p)} <small>{abiertas_de(PROVS[p])}</small></a>' for p in provs)
         extra = (f'<section class="w sec">{sec_h("Provincias de " + E(ca), "Convocatorias abiertas hoy en cada provincia.")}<div class="chips">{chips}</div></section>'
                  if len(provs) > 1 else '')
-        write(url_ca(ca), pagina_listado(url_ca(ca), f'Oposiciones en {E(ca)}',
+        kcas = sorted([kk for (kk, cc) in CAKP if cc == ca], key=lambda kk: -len(CAKP[(kk, ca)]))
+        if kcas:
+            extra = (f'<section class="w sec">{sec_h("Por tipo de plaza", "Convocatorias de " + E(ca) + " agrupadas por categoría.")}<div class="chips">'
+                     + ''.join(f'<a class="chip t-{tono(kk)[0]}" href="{U(url_kca(kk, ca))}">{ic(tono(kk)[1])}{E(CAT[kk])} <small>{len(CAKP[(kk, ca)])}</small></a>' for kk in kcas)
+                     + '</div></section>') + extra
+        uni = ca in UNIPROV  # misma lista que la página de la provincia: no se indexa dos veces
+        write(url_ca(ca), pagina_listado(url_ca(ca), f'Oposiciones en {ca}',
                                          f'Convocatorias de ayuntamientos, diputaciones, universidades y otros organismos de {E(ca)} publicadas en el BOE.', cs,
-                                         [('Inicio', U()), ('Comunidades', U('comunidades')), (ca, None)],
-                                         f'Oposiciones en {ca}: convocatorias con el plazo abierto, plazas y bases.',
-                                         extra=extra, icono='map', con_filtros=True, tono_ph='violeta'))
-        urls.append(url_ca(ca))
+                                         [('Inicio', U()), ('Comunidades', U('comunidades')), (ca, None)], None,
+                                         extra=extra, icono='map', con_filtros=True, tono_ph='violeta', noindex=uni))
+        if not uni: urls.append(url_ca(ca))
     cas = sorted(CCAA)
     t_ca = tiles([(ca, U(url_ca(ca)), f'<span class="n">{num(abiertas_de(CCAA[ca]))}</span> abiertas · {num(len(CCAA[ca]))} en total', CICLO[i % len(CICLO)], 'map')
                   for i, ca in enumerate(cas)])
-    write('comunidades', head(f'Oposiciones por comunidad autónoma | {SITE}', 'Oposiciones de ayuntamientos y organismos en cada comunidad autónoma.', 'comunidades')
+    write('comunidades', head(f'Oposiciones por comunidad autónoma | {SITE}', ajusta_desc(f'Oposiciones en cada comunidad autónoma: {pl(sum(len(v) for v in CCAA.values()), "convocatoria", "convocatorias")} de ayuntamientos, diputaciones, universidades y otros organismos.'), 'comunidades')
           + '<main id="main">' + ph([('Inicio', U()), ('Comunidades', None)], 'Oposiciones por comunidad autónoma',
                                     'Ayuntamientos, diputaciones, universidades y otros organismos de cada comunidad.', 'violeta', 'map')
           + f'<section class="w sec">{t_ca}</section></main>' + foot())
@@ -668,19 +735,34 @@ def paginas_extra(ab):
 
     # categoría x provincia
     for (k, p), cs in KP.items():
-        write(url_kp(k, p), pagina_listado(url_kp(k, p), f'Oposiciones de {E(CAT[k])} en {E(p)}',
+        ca = CCAA_DE.get(p)
+        extra = ''
+        if (k, ca) in CAKP:
+            extra = (f'<section class="w sec">{sec_h("En toda la comunidad", "Convocatorias de " + E(CAT[k].lower()) + " en las demás provincias de " + E(ca) + ".")}<div class="chips">'
+                     f'<a class="chip t-{tono(k)[0]}" href="{U(url_kca(k, ca))}">{ic(tono(k)[1])}{E(CAT[k])} en {E(ca)} <small>{len(CAKP[(k, ca)])}</small></a></div></section>')
+        np = pobre(cs)
+        write(url_kp(k, p), pagina_listado(url_kp(k, p), f'Oposiciones de {CAT[k]} en {p}',
                                            f'Convocatorias de {E(CAT[k].lower())} en la provincia de {E(p)} publicadas en el BOE.', cs,
-                                           [('Inicio', U()), (CAT[k], U(url_k(k))), (p, None)],
-                                           f'Oposiciones de {CAT[k].lower()} en {p}: plazas, plazos y bases.', FICHAS.get(k, ''), k=k))
-        urls.append(url_kp(k, p))
+                                           [('Inicio', U()), (CAT[k], U(url_k(k))), (p, None)], None, FICHAS.get(k, ''), k=k, extra=extra, noindex=np))
+        if not np: urls.append(url_kp(k, p))
+
+    # categoría x comunidad autónoma (solo comunidades de varias provincias y 3 o más convocatorias en el último año)
+    for (k, ca), cs in CAKP.items():
+        provs = sorted({c['prov'] for c in cs}, key=lambda p: -sum(1 for c in cs if c['prov'] == p))
+        chips = ''.join(f'<a class="chip" href="{U(url_kp(k, p) if (k, p) in KP else url_p(p))}">{ic("pin")}{E(p)} <small>{sum(1 for c in cs if c["prov"] == p)}</small></a>' for p in provs)
+        chips += f'<a class="chip" href="{U(url_ca(ca))}">{ic("map")}Todas las oposiciones en {E(ca)}</a>'
+        extra = f'<section class="w sec">{sec_h("Por provincia", "Convocatorias de " + E(CAT[k].lower()) + " en cada provincia de " + E(ca) + ".")}<div class="chips">{chips}</div></section>'
+        write(url_kca(k, ca), pagina_listado(url_kca(k, ca), f'Oposiciones de {CAT[k]} en {ca}',
+                                             f'Convocatorias de {E(CAT[k].lower())} en ayuntamientos y organismos de {E(ca)} publicadas en el BOE.', cs,
+                                             [('Inicio', U()), (CAT[k], U(url_k(k))), (ca, None)], None, FICHAS.get(k, ''), k=k, extra=extra))
+        urls.append(url_kca(k, ca))
 
     # titulación
     nota_t = ('Aparecen las convocatorias en las que el anuncio del BOE indica el grupo, o en las que se deduce de la subescala porque la ley fija la equivalencia. '
               'Muchas convocatorias no lo dicen en el anuncio: revisa siempre las bases.')
     for sl, tt, expl, grs, tn, icn in TITULACIONES:
         cs = TITS.get(sl, [])
-        write(url_t(sl), pagina_listado(url_t(sl), E(tt), E(expl), cs, [('Inicio', U()), ('Titulación', U('titulacion')), (tt, None)],
-                                        f'{tt}: convocatorias con el plazo abierto publicadas en el BOE, con plazas, plazos y bases.',
+        write(url_t(sl), pagina_listado(url_t(sl), tt, E(expl), cs, [('Inicio', U()), ('Titulación', U('titulacion')), (tt, None)], None,
                                         ficha=E(expl) + ' ' + nota_t, icono=icn, con_filtros=True, tono_ph=tn))
         urls.append(url_t(sl))
     filas_t = ''
@@ -689,7 +771,7 @@ def paginas_extra(ab):
         filas_t += f'<tr><td><b>{gn}</b></td><td>{E(expl)}</td><td><a href="{U(url_t(sl))}">{num(abiertas_de(TITS.get(sl, [])))} abiertas</a></td></tr>'
     t_t = tiles([(tt, U(url_t(sl)), f'<span class="n">{num(abiertas_de(TITS.get(sl, [])))}</span> abiertas · ' + ', '.join(G_NOMBRE[g] for g in grs), tn, icn)
                  for sl, tt, expl, grs, tn, icn in TITULACIONES])
-    write('titulacion', head(f'Oposiciones según tu titulación | {SITE}', 'Oposiciones sin titulación, con la ESO, con Bachillerato, con FP o con título universitario.', 'titulacion')
+    write('titulacion', head(f'Oposiciones según tu titulación | {SITE}', ajusta_desc('Oposiciones sin titulación, con la ESO, con Bachillerato, con FP o con título universitario: qué grupo pide cada título y qué plazas tienen hoy el plazo abierto.'), 'titulacion')
           + '<main id="main">' + ph([('Inicio', U()), ('Titulación', None)], 'Oposiciones según tu titulación',
                                     'Cada plaza pertenece a un grupo, y cada grupo exige un título. Elige el tuyo.', 'naranja', 'cap')
           + f'<section class="w sec">{t_t}</section><section class="w sec">'
@@ -778,12 +860,44 @@ def paginas_extra(ab):
     return urls
 
 
+def llms_txt(ab):
+    A = lambda path: DOMAIN + '/' + path
+    cats = sorted(CATS, key=lambda k: (k == 'otras', -len(CATS[k])))
+    L = [f'# {SITE}', '',
+         f'> Convocatorias de oposiciones y empleo público en España sacadas cada día de la sección II.B («Oposiciones y concursos») del Boletín Oficial del Estado (BOE). '
+         f'Una página por convocatoria con organismo, plazas, sistema de acceso, turno, plazo de solicitudes, fecha estimada de cierre y enlace al anuncio oficial.', '',
+         f'- Fuente: datos abiertos del BOE (https://www.boe.es), descargados cada día. Datos desde el {fecha(min(raw["dias"]))}; última actualización: {fecha(HOY.isoformat())}.',
+         f'- Ahora mismo: {num(len(CONV))} convocatorias, {num(len(ab))} con el plazo abierto.',
+         '- La lectura es automática: lo que no se puede leer con seguridad se deja en blanco y se enlaza al BOE. No se inventan plazas ni plazos.',
+         '- La fecha de cierre es una estimación (cuenta fines de semana y festivos nacionales, no los autonómicos ni locales). La referencia válida son las bases oficiales.',
+         f'- Web independiente: no pertenece a ninguna administración. Se financia con publicidad (AdSense). Metodología: {A("sobre-los-datos")}', '',
+         '## Secciones principales', '',
+         f'- [Oposiciones con el plazo abierto]({A("plazos-abiertos")}): todas las convocatorias en plazo, ordenadas por fecha de cierre',
+         f'- [Calendario de cierres]({A("calendario")}): último día de plazo de cada convocatoria en los próximos dos meses',
+         f'- [Por categoría]({A("oposiciones")})', f'- [Por provincia]({A("provincias")})', f'- [Por comunidad autónoma]({A("comunidades")})',
+         f'- [Por titulación]({A("titulacion")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
+         f'- [Novedades de procesos: admitidos, aprobados, tribunales]({A("novedades")})', f'- [Estadísticas]({A("estadisticas")})',
+         f'- [Alertas y RSS]({A("alertas")}): feed general en {A("rss.xml")}', '', '## Categorías', '']
+    L += [f'- [Oposiciones de {CAT[k]}]({A(url_k(k))})' if k != 'otras' else f'- [Otras oposiciones]({A(url_k(k))})' for k in cats]
+    L += ['', '## Comunidades autónomas', '']
+    L += [f'- [Oposiciones en {ca}]({A(url_ca(ca) if ca not in UNIPROV else url_p(COMUNIDADES[ca][0]))})' for ca in sorted(CCAA)]
+    L += ['', '## Provincias', '']
+    L += [f'- [Oposiciones en {p}]({A(url_p(p))})' for p in sorted(PROVS)]
+    L += ['', '## Según la titulación', '']
+    L += [f'- [{tt}]({A(url_t(sl))}): {expl}' for sl, tt, expl, *_ in TITULACIONES]
+    L += ['', '## Guías', '']
+    L += [f'- [{g["titulo"]}]({A(url_g(g["slug"]))}): {g["resumen"]}' for g in GUIAS]
+    L += ['', '## Optional', '', f'- [Sitemap]({A("sitemap.xml")}): todas las páginas indexables, con fecha de la última convocatoria',
+          f'- [Listado de convocatorias en JSON]({A("convocatorias.json")}): título, organismo, URL, provincia, cierre estimado y categoría']
+    return '\n'.join(L) + '\n'
+
+
 if __name__ == '__main__':
     shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
     for f in ('estilo.css', 'app.js', 'favicon.svg', 'og.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'):
         if os.path.exists(os.path.join(HERE, f)): shutil.copy(os.path.join(HERE, f), OUT)
     urls = ['']
-    TITULOS.update(titulos_unicos(CONV))
+    TITULOS.update(titulos_unicos(CONV)); DESCS.update(descs_unicas(CONV))
     for c in CONV:
         write(url_c(c), pagina_conv(c)); urls.append(url_c(c)); LASTMOD[url_c(c)] = c['fecha']
     abiertas_de = lambda cs: sum(1 for c in cs if abierta(c))
@@ -793,11 +907,16 @@ if __name__ == '__main__':
         kps = sorted([pp for (kk, pp) in KP if kk == k], key=lambda pp: -len(KP[(k, pp)]))
         extra_k = (f'<section class="w sec">{sec_h("Por provincia", "Las provincias con más convocatorias de " + E(CAT[k].lower()) + ".")}<div class="chips">'
                    + ''.join(f'<a class="chip" href="{U(url_kp(k, pp))}">{ic("pin")}{E(pp)} <small>{len(KP[(k, pp)])}</small></a>' for pp in kps) + '</div></section>') if kps else ''
+        kcas = sorted([cc for (kk, cc) in CAKP if kk == k], key=lambda cc: -len(CAKP[(k, cc)]))
+        if kcas:
+            extra_k = (f'<section class="w sec">{sec_h("Por comunidad autónoma", "Las comunidades con más convocatorias de " + E(CAT[k].lower()) + ".")}<div class="chips">'
+                       + ''.join(f'<a class="chip" href="{U(url_kca(k, cc))}">{ic("map")}{E(cc)} <small>{len(CAKP[(k, cc)])}</small></a>' for cc in kcas) + '</div></section>') + extra_k
         write(url_k(k), pagina_listado(url_k(k), f'Oposiciones de {CAT[k]}' if k != 'otras' else 'Otras oposiciones', f'Convocatorias de {E(CAT[k].lower())} publicadas en el BOE, con su plazo y sus bases.',
-                                       CATS[k], [('Inicio', U()), ('Categorías', U('oposiciones')), (CAT[k], None)], f'Oposiciones de {CAT[k].lower()}: convocatorias con plazo abierto y recientes.', FICHAS.get(k, ''), k=k,
+                                       CATS[k], [('Inicio', U()), ('Categorías', U('oposiciones')), (CAT[k], None)], None, FICHAS.get(k, ''), k=k,
                                        extra=extra_k, rss=(f'rss/{k}.xml', f'{SITE}: {CAT[k]}')))
         urls.append(url_k(k))
-    write('oposiciones', head(f'Oposiciones por categoría | {SITE}', 'Todas las oposiciones ordenadas por tipo de plaza.', 'oposiciones') + '<main id="main">'
+    ab_top = [c for c in ACCESO if abierta(c)]
+    write('oposiciones', head(f'Oposiciones por categoría | {SITE}', ajusta_desc(f'Oposiciones por categoría: policía local, bomberos, auxiliar administrativo, conserjes, oficios y {len(cats) - 5} tipos de plaza más, con {pl(len(ab_top), "convocatoria abierta", "convocatorias abiertas")} hoy.'), 'oposiciones') + '<main id="main">'
           + ph([('Inicio', U()), ('Categorías', None)], 'Oposiciones por categoría', 'Elige el tipo de plaza que buscas. Cada categoría tiene su color para que la reconozcas en los listados.', 'violeta', 'grid')
           + '<section class="w sec">' + tiles([(CAT[k], U(url_k(k)), f'<span class="n">{num(abiertas_de(CATS[k]))}</span> abiertas · {num(len(CATS[k]))} en el último año', *tono(k)) for k in cats])
           + '</section></main>' + foot())
@@ -809,19 +928,21 @@ if __name__ == '__main__':
             f'<li><a href="{U(url_m(m, p))}">{E(m)}<small>{len(MUNS[(m, p)])}</small></a></li>' for m in muns) + '</ul></section>') if muns else ''
         kps = sorted([kk for (kk, pp) in KP if pp == p], key=lambda kk: -len(KP[(kk, p)]))
         chips_p = ''.join(f'<a class="chip t-{tono(kk)[0]}" href="{U(url_kp(kk, p))}">{ic(tono(kk)[1])}{E(CAT[kk])} <small>{len(KP[(kk, p)])}</small></a>' for kk in kps)
-        if p in CCAA_DE: chips_p += f'<a class="chip" href="{U(url_ca(CCAA_DE[p]))}">{ic("map")}Toda {E(CCAA_DE[p])}</a>'
+        if p in CCAA_DE and CCAA_DE[p] not in UNIPROV: chips_p += f'<a class="chip" href="{U(url_ca(CCAA_DE[p]))}">{ic("map")}Toda {E(CCAA_DE[p])}</a>'
         if chips_p: extra = f'<section class="w sec">{sec_h("Por tipo de plaza", "Convocatorias de " + E(p) + " agrupadas por categoría.")}<div class="chips">{chips_p}</div></section>' + extra
         write(url_p(p), pagina_listado(url_p(p), f'Oposiciones en {p}', f'Convocatorias de ayuntamientos, diputación y otros organismos de la provincia de {E(p)}.', cs,
-                                       [('Inicio', U()), ('Provincias', U('provincias')), (p, None)], f'Oposiciones en {p}: plazas de ayuntamientos y organismos con el plazo abierto.',
+                                       [('Inicio', U()), ('Provincias', U('provincias')), (p, None)], None,
                                        extra=extra, icono='pin', con_filtros=True, tono_ph='azul', rss=(f'rss/provincia-{slug(p)}.xml', f'{SITE}: {p}')))
         urls.append(url_p(p))
     for (m, p), cs in MUNS.items():
-        write(url_m(m, p), pagina_listado(url_m(m, p), f'Oposiciones en el Ayuntamiento de {m}', f'Convocatorias del Ayuntamiento de {E(m)} ({E(p)}) publicadas en el BOE.', cs,
-                                          [('Inicio', U()), ('Provincias', U('provincias')), (p, U(url_p(p))), (m, None)], f'Oposiciones del Ayuntamiento de {m} ({p}): plazas, plazos y bases.',
-                                          icono='landmark', con_filtros=True, tono_ph='turquesa'))
-        urls.append(url_m(m, p))
+        np = pobre(cs)
+        h1 = f'Oposiciones Ayuntamiento de {m}' + (f' ({p})' if m in MUN_DUP else '')
+        write(url_m(m, p), pagina_listado(url_m(m, p), h1, f'Convocatorias del Ayuntamiento de {E(m)} ({E(p)}) publicadas en el BOE.', cs,
+                                          [('Inicio', U()), ('Provincias', U('provincias')), (p, U(url_p(p))), (m, None)], None,
+                                          icono='landmark', con_filtros=True, tono_ph='turquesa', noindex=np))
+        if not np: urls.append(url_m(m, p))
     provs = sorted(PROVS)
-    write('provincias', head(f'Oposiciones por provincia | {SITE}', 'Oposiciones de ayuntamientos y organismos locales en cada provincia.', 'provincias') + '<main id="main">'
+    write('provincias', head(f'Oposiciones por provincia | {SITE}', ajusta_desc(f'Oposiciones en las {len(PROVS)} provincias: plazas de {num(len(MUNS))} ayuntamientos, diputaciones y otros organismos locales, con las convocatorias abiertas hoy.'), 'provincias') + '<main id="main">'
           + ph([('Inicio', U()), ('Provincias', None)], 'Oposiciones por provincia', 'Plazas de ayuntamientos, diputaciones y otros organismos locales.', 'azul', 'pin')
           + '<section class="w sec">' + tiles([(p, U(url_p(p)), f'<span class="n">{num(abiertas_de(PROVS[p]))}</span> abiertas · {num(len(PROVS[p]))} en el último año', CICLO[i % len(CICLO)], 'pin') for i, p in enumerate(provs)])
           + '</section></main>' + foot())
@@ -829,31 +950,31 @@ if __name__ == '__main__':
     # plazos
     ab = sorted([c for c in ACCESO if abierta(c)], key=lambda c: c['plazo']['cierre'])
     write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', 'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre.', ab,
-                                            [('Inicio', U()), ('Plazos abiertos', None)], 'Todas las oposiciones con el plazo de solicitudes abierto hoy.',
+                                            [('Inicio', U()), ('Plazos abiertos', None)], ajusta_desc(f'{pl(len(ab), "oposición", "oposiciones")} con el plazo de solicitudes abierto hoy y {pl(sum(c["total"] or 0 for c in ab), "plaza", "plazas")}, ordenadas por fecha de cierre.'),
                                             icono='bell', con_filtros=True, tono_ph='verde', ord_abiertas=ab))
     urls.append('plazos-abiertos')
     write('funcionarios', pagina_listado('funcionarios', 'Para funcionarios: concursos y libre designación', 'Convocatorias para cambiar de puesto dentro de la administración. Solo pueden presentarse funcionarios de carrera.',
-                                         INTERNO, [('Inicio', U()), ('Para funcionarios', None)], 'Concursos de méritos y libre designación publicados en el BOE.',
+                                         INTERNO, [('Inicio', U()), ('Para funcionarios', None)], ajusta_desc(f'Concursos de méritos y puestos de libre designación para funcionarios de carrera: {pl(sum(1 for c in INTERNO if abierta(c)), "convocatoria abierta", "convocatorias abiertas")} hoy en el BOE.'),
                                          icono='briefcase', con_filtros=True, tono_ph='violeta'))
     urls.append('funcionarios')
     TIPOS = {'admitidos': ('Admitidos', 'azul'), 'aprobados': ('Aprobados', 'verde'), 'tribunal': ('Tribunal', 'violeta'), 'correccion': ('Corrección', 'ambar'), 'anulacion': ('Anulación', 'rojo')}
     nov = ''.join(f'<li class="cv t-{TIPOS[n["tipo"]][1]}"><a class="cv-main" href="{E(n["html"] or "#")}" rel="nofollow"><span class="tag">{TIPOS[n["tipo"]][0]}</span><b class="cv-t">{E(n["titulo"][:220])}</b>'
                   f'<span class="cv-org">{ic("landmark")}{E(titulo_es(n["dep"] or ""))}</span></a><div class="cv-side"><span class="cv-meta"><span>{ic("cal")}{corta(n["fecha"])}</span><span>{ic("ext")}BOE</span></span></div></li>' for n in NOV[:200])
-    write('novedades', head(f'Novedades de procesos selectivos | {SITE}', 'Listas de admitidos, aprobados y tribunales publicadas en el BOE.', 'novedades') + '<main id="main">'
+    write('novedades', head(f'Novedades de procesos selectivos | {SITE}', ajusta_desc('Novedades de los procesos selectivos: listas de admitidos y excluidos, aprobados, tribunales, correcciones y anulaciones publicadas en el BOE.'), 'novedades') + '<main id="main">'
           + ph([('Inicio', U()), ('Novedades', None)], 'Novedades de procesos selectivos', 'Listas de admitidos, aprobados, tribunales y correcciones publicadas en el BOE.', 'ambar', 'bell')
           + f'<section class="w sec"><ul class="cvs">{nov}</ul></section></main>' + foot())
     urls.append('novedades')
     # guías
     for g in GUIAS:
         otras = [x for x in GUIAS if x['slug'] != g['slug']][:3]
-        write(url_g(g['slug']), head(f'{g["titulo"]} | {SITE}', g['resumen'], url_g(g['slug'])) + '<main id="main">'
+        write(url_g(g['slug']), head(f'{g["titulo"]} | {SITE}', ajusta_desc(g['resumen'], ('Explicado sin rodeos y con la ley en la mano.', f'Guía para opositar de {SITE}.', 'Con enlaces a las convocatorias abiertas.')), url_g(g['slug'])) + '<main id="main">'
               + ph([('Inicio', U()), ('Guías', U('guias')), (g['titulo'], None)], E(g['titulo']), E(g['resumen']), GTONO[g['slug']], 'book')
               + f'<article class="w prose">{g["cuerpo"]}</article>{ad("1000000003")}'
               + f'<section class="w sec"><div class="cta"><span class="ico">{ic("bell")}</span><div><h2>¿Buscas plaza?</h2><p>{num(len(ab))} convocatorias tienen hoy el plazo abierto.</p></div>'
               + f'<a class="btn btn-acc btn-lg" href="{U("plazos-abiertos")}">Ver plazos abiertos {ic("arrow", "go")}</a></div></section>'
               + f'<section class="w sec">{sec_h("Sigue leyendo")}{guias_html(otras)}</section></main>' + foot())
         urls.append(url_g(g['slug']))
-    write('guias', head(f'Guías de oposiciones | {SITE}', 'Cómo funcionan las oposiciones, requisitos, grupos y plazos.', 'guias') + '<main id="main">'
+    write('guias', head(f'Guías de oposiciones | {SITE}', ajusta_desc(f'{len(GUIAS)} guías para opositar: cómo funcionan las oposiciones, requisitos, grupos y titulación, plazos, cupo de discapacidad y concursos para funcionarios.'), 'guias') + '<main id="main">'
           + ph([('Inicio', U()), ('Guías', None)], 'Guías para opositar', 'Lo básico que conviene saber antes de presentarse, explicado sin rodeos y con la ley en la mano.', 'naranja', 'book')
           + f'<section class="w sec">{guias_html(GUIAS)}</section></main>' + foot())
     urls.append('guias')
@@ -863,7 +984,10 @@ if __name__ == '__main__':
     plazas_ab = sum(c['total'] or 0 for c in ab)
     lista_js = [[nombre(c)[0], nombre(c)[1], U(url_c(c)), c['prov'] or '', c['plazo']['cierre'] if c['plazo'] else '', tono(c['cat'])[0], CAT[c['cat']]] for c in ACCESO]
     json.dump(lista_js, open(os.path.join(OUT, 'convocatorias.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-    ld = json.dumps({"@context": "https://schema.org", "@type": "WebSite", "name": SITE, "url": DOMAIN + '/'}, ensure_ascii=False)
+    # El buscador de la portada lee ?q= (app.js), así que la SearchAction lleva a una búsqueda que funciona.
+    ld = json.dumps({"@context": "https://schema.org", "@type": "WebSite", "name": SITE, "url": DOMAIN + '/', "inLanguage": "es-ES",
+                     "potentialAction": {"@type": "SearchAction", "target": {"@type": "EntryPoint", "urlTemplate": DOMAIN + '/?q={search_term_string}'},
+                                         "query-input": "required name=search_term_string"}}, ensure_ascii=False)
     top_cats = sorted(cats, key=lambda k: -abiertas_de(CATS[k]))
     cats_home = sorted(cats, key=lambda k: (k == 'otras', -abiertas_de(CATS[k])))
     quick = ''.join(f'<a class="chip" href="{U(url_k(k))}">{ic(tono(k)[1])}{E(CAT[k])} <small>{abiertas_de(CATS[k])}</small></a>' for k in top_cats[:5] if k != 'otras')
@@ -898,7 +1022,7 @@ if __name__ == '__main__':
 <section class="w sec">{sec_h('Antes de presentarte', 'Guías cortas para no perderte en el proceso.', (U('guias'), 'Todas las guías'))}{guias_html(GUIAS[:4])}</section></main>''' + foot())
     urls += paginas_extra(ab)
     # metodología, legales, 404
-    write('sobre-los-datos', head(f'Sobre los datos | {SITE}', 'De dónde sale la información y cómo se calcula el plazo.', 'sobre-los-datos') + '<main id="main">'
+    write('sobre-los-datos', head(f'Sobre los datos | {SITE}', ajusta_desc('De dónde sale la información de Plaza Abierta: los anuncios diarios de la sección II.B del BOE, cómo se leen y cómo se estima la fecha de cierre del plazo.'), 'sobre-los-datos') + '<main id="main">'
           + ph([('Inicio', U()), ('Sobre los datos', None)], 'Sobre los datos', 'Toda la información sale del Boletín Oficial del Estado, a través de su servicio de datos abiertos.', 'turquesa', 'info')
           + f'''<article class="w prose">
 <p>Cada día se descarga el sumario del BOE y se leen los anuncios de la sección II.B, «Oposiciones y concursos». De cada convocatoria se extraen el organismo, las plazas, el sistema de acceso, el plazo y el boletín donde están las bases. Ahora mismo la web reúne {num(len(CONV))} convocatorias desde el {fecha(min(raw["dias"]))}.</p>
@@ -920,8 +1044,11 @@ if __name__ == '__main__':
     if ADSENSE: open(os.path.join(OUT, 'ads.txt'), 'w').write(f'google.com, {ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n')
     open(os.path.join(OUT, 'robots.txt'), 'w').write(f'User-agent: *\nAllow: /\nSitemap: {DOMAIN}/sitemap.xml\n')
     open(os.path.join(OUT, 'sitemap.xml'), 'w').write('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-        + ''.join(f'<url><loc>{DOMAIN}/{u}</loc><lastmod>{LASTMOD.get(u, HOY.isoformat())}</lastmod></url>' for u in dict.fromkeys(urls)) + '</urlset>')
+        + ''.join(f'<url><loc>{DOMAIN}/{u}</loc><lastmod>{LASTMOD.get(u, HOY.isoformat())}</lastmod></url>' for u in dict.fromkeys(urls) if u not in NOINDEX) + '</urlset>')
+    # llms.txt: resumen de la web para asistentes y buscadores con IA (https://llmstxt.org)
+    open(os.path.join(OUT, 'llms.txt'), 'w').write(llms_txt(ab))
     # IndexNow (Bing, Yandex, Seznam…): fichero de clave público; scripts/indexnow.py avisa de las URL nuevas.
     open(os.path.join(OUT, f'{INDEXNOW_KEY}.txt'), 'w').write(INDEXNOW_KEY)
+    n_sm = sum(1 for u in dict.fromkeys(urls) if u not in NOINDEX)
     print(f'OK: {len(CONV)} convocatorias ({len(ACCESO)} de acceso, {len(INTERNO)} para funcionarios), {len(ab)} abiertas, {len(CATS)} categorías, '
-          f'{len(PROVS)} provincias, {len(MUNS)} ayuntamientos, {len(urls)} URLs -> {OUT}')
+          f'{len(PROVS)} provincias, {len(MUNS)} ayuntamientos, {len(CAKP)} categoría x comunidad, {n_sm} URLs en el sitemap, {len(NOINDEX)} listados con noindex -> {OUT}')
