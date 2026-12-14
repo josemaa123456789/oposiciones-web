@@ -5,5 +5,8 @@
   "name": "oposiciones-web",
   "compatibility_date": "2026-11-01",
   "build": { "command": "python3 src/build.py" },
+  // Las compilaciones de las ramas (las que no son main) usan Worker Previews, que exige este
+  // bloque aunque esté vacío. Sin él fallaban todas las ramas y cada PR salía en rojo (14/12/2026).
+  "previews": {},
   "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" }
 }
