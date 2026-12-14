@@ -6,6 +6,10 @@ Uso:
   python3 descargar.py --dias 7                      # solo los últimos 7 días (para la actualización diaria)
   python3 descargar.py --textos                      # además descarga el texto de las convocatorias nuevas
 Fuente: https://www.boe.es/datosabiertos/  (sumario diario y documentos en XML). Sin clave.
+
+De la sección II.A («Nombramientos, situaciones e incidencias») se guardan solo los títulos de los nombramientos de
+personal y de las resoluciones de concursos y libres designaciones, para el seguimiento de cada convocatoria
+(scripts/seguimiento.py). Los días leídos antes de existir esta parte se repasan solos (lista «dias_2a»).
 """
 import argparse, datetime as dt, gzip, json, os, re, sys, time, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
@@ -47,23 +51,42 @@ def tipo(t):
     return 'otro'
 
 
+# II.A: qué anuncios sirven para seguir una convocatoria
+NOMBRA = re.compile(r'\bnombra|nombramiento', re.I)
+PERSONAL = re.compile(r'funcionari|personal laboral|personal estatutari|profesor|catedr[aá]tic|carrera judicial|carrera fiscal|letrad|'
+                      r'cuerpo|escala|subescala|polic[ií]a|bomber|agente|auxiliar|administrativ|t[eé]cnic', re.I)
+RESUELVE = re.compile(r'se resuelve|resuelve (?:la|el|parcialmente)|se adjudica|adjudicaci[oó]n de (?:puestos|destinos)', re.I)
+
+
+def tipo_2a(t):
+    if RESUELVE.search(t) and re.search(r'convocatoria|concurso|libre designaci|provisi[oó]n', t, re.I): return 'resuelto'
+    if NOMBRA.search(t) and PERSONAL.search(t) and not re.search(r'\bcese|\bcesa\b|jubila|excedencia|comisi[oó]n de servicios', t, re.I): return 'nombramiento'
+    return None
+
+
 def sumario(fecha):
+    """Anuncios de la II.B y, de la II.A, los que sirven para seguir una convocatoria. None si no hay sumario ese día."""
     raw = get(f'https://www.boe.es/datosabiertos/api/boe/sumario/{fecha:%Y%m%d}')
-    if not raw: return []
+    if not raw: return None
     d = json.loads(raw)
     out = []
     for dia in lista(d.get('data', {}).get('sumario', {}).get('diario')):
         for sec in lista(dia.get('seccion')):
-            if sec.get('codigo') != '2B': continue
+            if sec.get('codigo') not in ('2B', '2A'): continue
+            es_2a = sec.get('codigo') == '2A'
             for dep in lista(sec.get('departamento')):
                 grupos = [(e.get('nombre'), lista(e.get('item'))) for e in lista(dep.get('epigrafe'))] + [(None, lista(dep.get('item')))]
                 for ep, items in grupos:
                     for it in items:
                         if not it or not it.get('identificador'): continue
+                        tit = (it.get('titulo') or '').strip()
+                        t = tipo_2a(tit) if es_2a else tipo(tit)
+                        if not t: continue
                         u = lambda k: (it.get(k) or {}).get('texto') if isinstance(it.get(k), dict) else it.get(k)
-                        out.append({'id': it['identificador'], 'fecha': f'{fecha:%Y-%m-%d}', 'dep': dep.get('nombre'), 'ep': ep,
-                                    'titulo': it.get('titulo', '').strip(), 'pdf': u('url_pdf'), 'html': u('url_html'),
-                                    'tipo': tipo(it.get('titulo', ''))})
+                        x = {'id': it['identificador'], 'fecha': f'{fecha:%Y-%m-%d}', 'dep': dep.get('nombre'), 'ep': ep,
+                             'titulo': tit, 'pdf': u('url_pdf'), 'html': u('url_html'), 'tipo': t}
+                        if es_2a: x['sec'] = '2A'
+                        out.append(x)
     return out
 
 
@@ -94,16 +117,19 @@ def main():
     db = json.load(gzip.open(OUT, 'rt')) if os.path.exists(OUT) else json.load(open(LEGACY)) if os.path.exists(LEGACY) else {'dias': [], 'items': {}}
     hoy = dt.date.today()
     ini = hoy - dt.timedelta(days=a.dias) if a.dias else dt.date.fromisoformat(a.desde) if a.desde else hoy - dt.timedelta(days=7)
-    hechos = set(db['dias'])
-    f, n = ini, 0
-    while f <= hoy:
+    hechos, hechos_2a = set(db['dias']), set(db.setdefault('dias_2a', []))
+    # Días a leer: los del intervalo pedido y los ya leídos de los que aún falta la II.A (se rellenan solos una vez)
+    fechas = {ini + dt.timedelta(days=i) for i in range((hoy - ini).days + 1)} | {dt.date.fromisoformat(k) for k in hechos - hechos_2a}
+    n = 0
+    for f in sorted(fechas):
         k = f'{f:%Y-%m-%d}'
-        if f.weekday() < 7 and (k not in hechos or (hoy - f).days < 3):  # el BOE sale de lunes a sábado; se repasan los 3 últimos días
-            for it in sumario(f):
+        if k not in hechos or k not in hechos_2a or (hoy - f).days < 3:  # el BOE sale de lunes a sábado; se repasan los 3 últimos días
+            its = sumario(f)
+            for it in its or []:
                 db['items'].setdefault(it['id'], {}).update(it); n += 1
-            if k not in hechos: db['dias'].append(k)
+            if k not in hechos: db['dias'].append(k); hechos.add(k)
+            if (its or f.weekday() == 6) and k not in hechos_2a: db['dias_2a'].append(k); hechos_2a.add(k)  # domingo: no hay BOE
             time.sleep(0.3)
-        f += dt.timedelta(days=1)
     if a.textos:
         pend = [i for i, x in db['items'].items() if x['tipo'] == 'convocatoria' and 'texto' not in x]
         for j, i in enumerate(pend):
@@ -111,7 +137,7 @@ def main():
             time.sleep(0.3)
             if j % 200 == 0:
                 print(f'  textos {j}/{len(pend)}', file=sys.stderr); guardar(db)
-    db['dias'].sort()
+    db['dias'].sort(); db['dias_2a'].sort()
     guardar(db)
     c = {}
     for x in db['items'].values(): c[x['tipo']] = c.get(x['tipo'], 0) + 1

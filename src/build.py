@@ -14,6 +14,7 @@ ROOT = os.path.join(HERE, '..')
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 from extraer import extraer, slug, genero, CATEGORIAS  # noqa: E402
 from guias import GUIAS, FICHAS  # noqa: E402
+from seguimiento import enlazar, TIPOS as SEG_TIPOS  # noqa: E402
 
 SITE = 'Plaza Abierta'
 DOMAIN = os.environ.get('SITE_URL', 'https://plazaabierta.com').rstrip('/')
@@ -117,6 +118,8 @@ CONV = sorted([c for c in TODOS if c['tipo'] == 'convocatoria'], key=lambda c: (
 NOV = sorted([c for c in TODOS if c['tipo'] in ('admitidos', 'aprobados', 'tribunal', 'correccion', 'anulacion')], key=lambda c: c['fecha'], reverse=True)
 if MAX: CONV = CONV[:MAX]
 ACCESO = [c for c in CONV if not c['interno']]
+SEG = enlazar(TODOS)  # convocatoria -> anuncios posteriores del BOE que la citan (scripts/seguimiento.py)
+SEG_DE = {y['id']: k for k, v in SEG.items() for y in v}
 INTERNO = [c for c in CONV if c['interno']]
 
 
@@ -448,6 +451,44 @@ def write(path, txt):
 
 
 # ---------------- páginas
+NOMBRES_RX = re.compile(r'\b(?:a |de )?(?:don|doña|D\.ª?|Dña\.?)\s+[A-ZÁÉÍÓÚÑ]')
+
+
+def texto_seg(y):
+    """Qué dice el anuncio posterior, sin la cabecera («Resolución de…, de la Subsecretaría, por la que…») ni nombres de personas."""
+    t = genero(y['titulo'])
+    if NOMBRES_RX.search(t):  # nombramientos con nombre y apellidos: se enlazan, pero el nombre no se copia
+        return 'Nombramiento publicado en el BOE.' if y['seg'] == 'nombramiento' else SEG_TIPOS[y['seg']][0] + ': consulta el anuncio en el BOE.'
+    rem = re.split(r'\bpor (?:la|el) que (?:se )?|,? que (?=deja|anula)|,? de (?=correcci[oó]n)', t, maxsplit=1)
+    rem = (rem[1] if len(rem) > 1 else t).strip()
+    rem = rem[0].upper() + rem[1:]
+    return rem if len(rem) <= 280 else rem[:280].rsplit(' ', 1)[0].rstrip(',;:') + '…'
+
+
+def seguimiento_html(c):
+    seg = SEG.get(c['id'], [])
+    local = (c['dep'] or '').upper() == 'ADMINISTRACIÓN LOCAL'
+    pasos = [(c['fecha'], 'Convocatoria', 'azul', 'Se publica la convocatoria en el BOE' + ('; desde el día siguiente corre el plazo de solicitudes.' if c['plazo'] else '.'), c['html'], c['id'])]
+    pasos += [(y['fecha'], SEG_TIPOS[y['seg']][0], SEG_TIPOS[y['seg']][1], texto_seg(y), y.get('html'), y['id']) for y in seg]
+    li = ''.join(f'<li class="t-{tn}"><span class="tl-dot" aria-hidden="true"></span><div class="tl-c"><div class="tl-h"><time datetime="{f}">{fecha(f)}</time><span class="tag">{E(lab)}</span></div>'
+                 f'<p>{E(txt)}</p>' + (f'<a class="tl-a" href="{E(h)}" rel="nofollow">{ic("ext")}Ver en el BOE <small>{E(r)}</small></a>' if h else '') + '</div></li>'
+                 for f, lab, tn, txt, h, r in pasos)
+    anulada = any(y['seg'] == 'anulacion' for y in seg)
+    aviso = (f'<p class="tl-alerta">{ic("info")}El BOE ha publicado después un anuncio que deja sin efecto esta convocatoria o parte de ella. Léelo antes de presentar la solicitud.</p>'
+             if anulada else '')
+    if seg:
+        nota = ('Solo enlazamos un anuncio cuando su título cita esta convocatoria. Puede haber otros que no la citen; '
+                'el organismo los publica también en su sede electrónica.')
+    elif local:
+        nota = ('Todavía no hay anuncios posteriores de esta convocatoria en el BOE. En los ayuntamientos y diputaciones, las listas de admitidos, '
+                'el tribunal y las fechas de examen suelen publicarse solo en el boletín de la provincia o en la sede electrónica del organismo.')
+    else:
+        nota = ('Todavía no hay anuncios posteriores de esta convocatoria en el BOE. Cuando se publiquen las listas de admitidos, el tribunal, '
+                'la fecha de examen o los aprobados y su título cite esta convocatoria, aparecerán aquí.')
+    return (f'<section class="block" id="seguimiento"><h2>{ic("route")}Seguimiento en el BOE</h2>{aviso}<ol class="tl">{li}</ol>'
+            f'<p class="note">{nota}</p></section>')
+
+
 def pagina_conv(c):
     lab, org = nombre(c); t, icono = tono(c['cat'])
     sub = f' en {c["mun"]}' if c['mun'] else ''
@@ -501,6 +542,7 @@ def pagina_conv(c):
     items.append((lab, None))
     tags = tag(c['cat'])
     if c['interno']: tags += '<span class="tag t-violeta">Para funcionarios</span>'
+    if any(y['seg'] == 'anulacion' for y in SEG.get(c['id'], [])): tags += f'<a class="tag t-rojo" href="#seguimiento">{ic("info")}Anuncio de anulación</a>'
     if c['turno'] == 'promoción interna': tags += '<span class="tag t-pizarra">Promoción interna</span>'
     elif c['turno'] and 'libre' in c['turno']: tags += f'<span class="tag t-verde">{ic("check")}Turno libre</span>'
     bases = f" en el {E(c['bases']['boletin'])}" if c['bases'] else ''
@@ -508,7 +550,7 @@ def pagina_conv(c):
     pasos = [('Lee las bases', f'Están{bases or " en el boletín oficial"}. Comprueba que cumples los requisitos de titulación, edad y nacionalidad.'),
              ('Presenta la solicitud', f'Dentro del plazo{cierre_txt}. Normalmente se hace en la sede electrónica o en el registro del organismo.'),
              ('Paga la tasa', 'Si las bases exigen tasa de examen, págala y guarda el justificante.'),
-             ('Sigue el proceso', 'Las listas de admitidos y las fechas de examen se publican en el boletín o en la web del organismo.')]
+             ('Sigue el proceso', 'Las listas de admitidos y las fechas de examen se publican en el boletín o en la web del organismo. Las que salen en el BOE las enlazamos arriba, en «Seguimiento».')]
     guias_lat = ''.join(f'<a class="btn btn-ghost btn-sm" style="justify-content:flex-start" href="{U(url_g(s))}">{ic("arrow")}{E(tt)}</a>'
                         for s, tt in [('calcular-plazos', 'Cómo se calcula el plazo'), ('requisitos-generales', 'Requisitos generales'), ('grupos-y-titulacion', 'Qué título necesitas')])
     mas = f'<a class="chip t-{t}" href="{U(url_k(c["cat"]))}">{ic(icono)}Más de {E(CAT[c["cat"]])} <small>{sum(1 for x in CATS[c["cat"]] if abierta(x))}</small></a>'
@@ -543,8 +585,9 @@ def pagina_conv(c):
             + f'''<main id="main" class="t-{t}"><section class="ph"><div class="w">{crumbs(items)}
 <div class="conv-h"><div><div class="tags">{tags}</div><h1>{E(lab)}</h1><p class="org">{ic('pin')}{E(org)}</p></div>{count}</div></div></section>
 <div class="w body2"><div><dl class="facts">{facts_html}</dl>{tabla_p}
+{seguimiento_html(c)}
 {texto_html}
-<section class="block"><h2>{ic('route')}Cómo presentarte</h2><ol class="steps">{pasos_html}</ol></section></div>
+<section class="block"><h2>{ic('list')}Cómo presentarte</h2><ol class="steps">{pasos_html}</ol></section></div>
 <aside><div class="side-card"><h3>{ic('bell')}Que no se te pase</h3><p>Guárdala en este navegador o añade el cierre a tu calendario, con aviso tres días antes.</p>
 {fav_btn(c, True)}{aviso}</div>
 <div class="side-card"><h3>{ic('share')}Compartir</h3>{compartir}</div>
@@ -899,7 +942,7 @@ if __name__ == '__main__':
     urls = ['']
     TITULOS.update(titulos_unicos(CONV)); DESCS.update(descs_unicas(CONV))
     for c in CONV:
-        write(url_c(c), pagina_conv(c)); urls.append(url_c(c)); LASTMOD[url_c(c)] = c['fecha']
+        write(url_c(c), pagina_conv(c)); urls.append(url_c(c)); LASTMOD[url_c(c)] = max([c['fecha']] + [y['fecha'] for y in SEG.get(c['id'], [])])
     abiertas_de = lambda cs: sum(1 for c in cs if abierta(c))
     # categorías
     cats = sorted(CATS, key=lambda k: (k == 'otras', -len(CATS[k])))
@@ -958,8 +1001,15 @@ if __name__ == '__main__':
                                          icono='briefcase', con_filtros=True, tono_ph='violeta'))
     urls.append('funcionarios')
     TIPOS = {'admitidos': ('Admitidos', 'azul'), 'aprobados': ('Aprobados', 'verde'), 'tribunal': ('Tribunal', 'violeta'), 'correccion': ('Corrección', 'ambar'), 'anulacion': ('Anulación', 'rojo')}
-    nov = ''.join(f'<li class="cv t-{TIPOS[n["tipo"]][1]}"><a class="cv-main" href="{E(n["html"] or "#")}" rel="nofollow"><span class="tag">{TIPOS[n["tipo"]][0]}</span><b class="cv-t">{E(n["titulo"][:220])}</b>'
-                  f'<span class="cv-org">{ic("landmark")}{E(titulo_es(n["dep"] or ""))}</span></a><div class="cv-side"><span class="cv-meta"><span>{ic("cal")}{corta(n["fecha"])}</span><span>{ic("ext")}BOE</span></span></div></li>' for n in NOV[:200])
+    conv_id = {c['id']: c for c in CONV}
+
+    def nov_li(n):
+        cv = conv_id.get(SEG_DE.get(n['id']))  # si sabemos de qué convocatoria es, el enlace lleva a su ficha
+        href = (U(url_c(cv)) + '#seguimiento') if cv else (n['html'] or '#')
+        boe = f'<a href="{E(n["html"])}" rel="nofollow">{ic("ext")}BOE</a>' if cv and n['html'] else f'<span>{ic("ext")}BOE</span>'
+        return (f'<li class="cv t-{TIPOS[n["tipo"]][1]}"><a class="cv-main" href="{E(href)}"{"" if cv else " rel=nofollow"}><span class="tag">{TIPOS[n["tipo"]][0]}</span><b class="cv-t">{E(n["titulo"][:220])}</b>'
+                f'<span class="cv-org">{ic("landmark")}{E(titulo_es(n["dep"] or ""))}</span></a><div class="cv-side"><span class="cv-meta"><span>{ic("cal")}{corta(n["fecha"])}</span>{boe}</span></div></li>')
+    nov = ''.join(nov_li(n) for n in NOV[:200])
     write('novedades', head(f'Novedades de procesos selectivos | {SITE}', ajusta_desc('Novedades de los procesos selectivos: listas de admitidos y excluidos, aprobados, tribunales, correcciones y anulaciones publicadas en el BOE.'), 'novedades') + '<main id="main">'
           + ph([('Inicio', U()), ('Novedades', None)], 'Novedades de procesos selectivos', 'Listas de admitidos, aprobados, tribunales y correcciones publicadas en el BOE.', 'ambar', 'bell')
           + f'<section class="w sec"><ul class="cvs">{nov}</ul></section></main>' + foot())

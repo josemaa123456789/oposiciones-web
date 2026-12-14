@@ -9,6 +9,7 @@ Web que lee cada día la sección II.B («Oposiciones y concursos») del BOE y p
 | Ruta | Qué hace |
 |---|---|
 | `scripts/descargar.py` | BOE (datos abiertos, sin clave) → `data/boe_2b.json.gz` |
+| `scripts/seguimiento.py` | Enlaza los anuncios posteriores (admitidos, examen, tribunal, aprobados, correcciones, anulaciones, nombramientos) con su convocatoria; `python3 scripts/seguimiento.py` da la cobertura |
 | `scripts/extraer.py` | Texto de cada anuncio → organismo, municipio, provincia, plazas, categoría, sistema, turno, plazo y bases |
 | `src/build.py` | Genera la web estática en `dist/` (no versionado) |
 | `src/guias.py` | Guías y fichas por categoría |
@@ -33,6 +34,7 @@ python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 
 ## Páginas y herramientas
 
+- **Seguimiento en el BOE** (en cada ficha, `#seguimiento`): línea de tiempo con los anuncios posteriores que citan la convocatoria, con aviso si alguno la deja sin efecto. Solo se enlaza cuando el título del anuncio la cita y no hay dos candidatas. Los nombramientos salen de la II.A, de la que solo se guardan títulos; si el título lleva el nombre de una persona, la ficha no lo copia.
 - **Por comunidad** (`/comunidades`, `/comunidad/…`), **por categoría y provincia** (`/oposiciones/policia-local-en-sevilla`, solo combinaciones con 3 o más convocatorias) y **por titulación** (`/titulacion/…`: sin titulación, ESO, Bachillerato, FP superior, universidad).
 - **Por categoría y comunidad** (`/oposiciones/policia-local-en-andalucia`): solo comunidades de varias provincias y combinaciones con 3 o más convocatorias en el último año (`CAKP`).
 - **Contenido pobre fuera del índice:** los listados sin convocatorias abiertas y con menos de 2 en el último año (`pobre()`) llevan `noindex` y no van al sitemap; también las comunidades de una sola provincia, que repiten la página de la provincia.
