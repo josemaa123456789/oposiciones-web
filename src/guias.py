@@ -43,7 +43,8 @@ GUIAS = [
 <ul><li><b>Oposición:</b> solo cuentan las pruebas. Es el sistema más habitual para funcionarios.</li>
 <li><b>Concurso-oposición:</b> se suman las pruebas y una valoración de méritos como la experiencia o la formación. Los méritos no pueden decidir por sí solos el resultado.</li>
 <li><b>Concurso:</b> solo se valoran los méritos. Es excepcional para el acceso y se usa sobre todo para la provisión de puestos entre quienes ya son funcionarios.</li></ul>
-<p>Además, las convocatorias distinguen entre <b>turno libre</b>, abierto a cualquiera que cumpla los requisitos, y <b>promoción interna</b>, reservado a quien ya es empleado público.</p>'''),
+<p>Además, las convocatorias distinguen entre <b>turno libre</b>, abierto a cualquiera que cumpla los requisitos, y <b>promoción interna</b>, reservado a quien ya es empleado público.</p>
+<p>Puedes ver las convocatorias separadas <a href="/sistema">por sistema de acceso</a>, según lo que dice cada anuncio del BOE.</p>'''),
  dict(slug='libre-designacion-y-concursos-de-puestos', titulo='Libre designación y concursos de méritos', resumen='Convocatorias para quienes ya son funcionarios.',
   cuerpo='''<p>Muchos anuncios del BOE no son para entrar en la administración, sino para cambiar de puesto dentro de ella. Solo pueden presentarse quienes ya son funcionarios de carrera del cuerpo o grupo indicado.</p>
 <ul><li><b>Concurso de méritos (o de traslados):</b> se valoran la antigüedad, el grado, la formación y otros méritos.</li>

@@ -239,11 +239,22 @@ TITULACIONES = [
     ('universidad', 'Oposiciones con título universitario', 'Grupos A1 y A2: se exige un título universitario de grado.', ('A1', 'A2'), 'violeta', 'cap'),
 ]
 TIT_DE = {g: t[0] for t in TITULACIONES for g in t[3]}
+url_s = lambda s: f'sistema/{s}'
+# (slug, valor de c['sistema'], título, cómo se decide, tono, icono). Art. 61 del TREBEP: los mismos textos que la guía
+# «Oposición, concurso-oposición o concurso». Solo los tres sistemas de acceso; la libre designación va en /funcionarios.
+SISTEMAS_ACC = [
+    ('oposicion', 'oposición', 'Convocatorias por oposición', 'Solo cuentan las pruebas.', 'azul', 'file'),
+    ('concurso-oposicion', 'concurso-oposición', 'Convocatorias por concurso-oposición',
+     'Se suman las pruebas y una valoración de méritos, como la experiencia o la formación. Los méritos no pueden decidir por sí solos el resultado.', 'violeta', 'scale'),
+    ('concurso', 'concurso', 'Convocatorias por concurso', 'Solo se valoran los méritos. Es excepcional para el acceso.', 'naranja', 'trophy'),
+]
+SIS_SLUG = {v: sl for sl, v, *_ in SISTEMAS_ACC}
 TIT = {t[0]: t for t in TITULACIONES}
 G_NOMBRE = {'A1': 'A1', 'A2': 'A2', 'B': 'B', 'C1': 'C1', 'C2': 'C2', 'E': 'E', 'AP': 'Agrupaciones profesionales'}
 G_TITULO = {'A1': 'grado universitario', 'A2': 'grado universitario', 'B': 'Técnico Superior', 'C1': 'Bachiller o Técnico', 'C2': 'Graduado en ESO', 'E': 'sin titulación', 'AP': 'sin titulación'}
-CCAA = collections.defaultdict(list); KP = collections.defaultdict(list); TITS = collections.defaultdict(list)
+CCAA = collections.defaultdict(list); KP = collections.defaultdict(list); TITS = collections.defaultdict(list); SIS = collections.defaultdict(list)
 for c in ACCESO:
+    if c['sistema'] in SIS_SLUG: SIS[SIS_SLUG[c['sistema']]].append(c)
     if c['prov'] in CCAA_DE: CCAA[CCAA_DE[c['prov']]].append(c)
     if c['prov'] and c['cat'] != 'otras': KP[(c['cat'], c['prov'])].append(c)
     for t in {TIT_DE[g] for g in c['grupos']}: TITS[t].append(c)
@@ -348,7 +359,7 @@ def foot():
     li = lambda items: '<ul>' + ''.join(f'<li><a href="{U(h)}">{t}</a></li>' for h, t in items) + '</ul>'
     return (f'<footer><div class="w foot"><div>{LOGO()}<p>Cada mañana leemos el Boletín Oficial del Estado y ordenamos todas las convocatorias. '
             f'Comprueba siempre las bases oficiales antes de presentar tu solicitud.</p></div>'
-            f'<div><h3>Buscar oposiciones</h3>{li([("plazos-abiertos", "Plazos abiertos"), ("oposiciones", "Por categoría"), ("provincias", "Por provincia"), ("comunidades", "Por comunidad autónoma"), ("titulacion", "Por titulación"), ("funcionarios", "Para funcionarios")])}</div>'
+            f'<div><h3>Buscar oposiciones</h3>{li([("plazos-abiertos", "Plazos abiertos"), ("oposiciones", "Por categoría"), ("provincias", "Por provincia"), ("comunidades", "Por comunidad autónoma"), ("titulacion", "Por titulación"), ("sistema", "Por sistema de acceso"), ("funcionarios", "Para funcionarios")])}</div>'
             f'<div><h3>Herramientas</h3>{li([("calendario", "Calendario de cierres"), ("guardadas", "Mis convocatorias guardadas"), ("alertas", "Alertas y RSS"), ("novedades", "Novedades de procesos"), ("estadisticas", "Estadísticas")])}</div>'
             f'<div><h3>La web</h3>{li([("guias", "Guías para opositar"), ("sobre-los-datos", "Sobre los datos"), ("aviso-legal", "Aviso legal"), ("privacidad", "Privacidad y cookies")])}</div></div>'
             f'<div class="w legal">© {HOY.year} {SITE}. Web independiente: no pertenece a ninguna administración. Fuente: Boletín Oficial del Estado.</div></footer>'
@@ -467,7 +478,10 @@ def pagina_conv(c):
                  f'<p class="note" style="margin:0">El anuncio no indica el plazo de forma que podamos leerlo con seguridad.</p><div class="btns">{boe}{pdf}</div></div>')
     facts = [('landmark', 'Organismo', E(org), True), ('cal', 'Publicado en el BOE', fecha(c['fecha']), False)]
     if c['total']: facts.append(('users', 'Plazas', num(c['total']), False))
-    if c['sistema']: facts.append(('scale', 'Sistema de acceso', c['sistema'].capitalize(), False))
+    if c['sistema']:
+        sis_txt = c['sistema'].capitalize()
+        if c['sistema'] in SIS_SLUG and not c['interno']: sis_txt = f'<a href="{U(url_s(SIS_SLUG[c["sistema"]]))}">{sis_txt}</a>'
+        facts.append(('scale', 'Sistema de acceso', sis_txt, False))
     if c['turno']: facts.append(('door', 'Turno', 'Promoción interna: solo para quien ya trabaja en la administración' if c['turno'] == 'promoción interna' else c['turno'].capitalize(), False))
     if c['plazo']:
         facts.append(('clock', 'Plazo de solicitudes', f'{c["plazo"]["n"]} días {c["plazo"]["clase"]}', False))
@@ -780,6 +794,45 @@ def paginas_extra(ab):
           + f'<p class="note">{nota_t}</p></section></main>' + foot())
     urls.append('titulacion')
 
+    # sistema de acceso
+    n_sis = sum(len(v) for v in SIS.values())
+    nota_s = ('Aparecen las convocatorias de acceso en las que el anuncio del BOE nombra el sistema. Si el anuncio no lo dice, la convocatoria no sale en estas listas: '
+              'el sistema está en las bases.')
+    guia_s = U(url_g('oposicion-concurso-oposicion-concurso'))
+    fichas_s = {
+        'oposicion': 'En el sistema de oposición el resultado depende solo de las pruebas (artículo 61 del Estatuto Básico del Empleado Público). '
+                     'Cuántas pruebas hay y qué temario entra está en las bases de cada convocatoria.',
+        'concurso-oposicion': 'En el concurso-oposición se suman las pruebas y una valoración de méritos, como la experiencia o la formación. Los méritos no pueden decidir '
+                              'por sí solos el resultado (artículo 61 del Estatuto Básico del Empleado Público). Qué méritos cuentan y cuánto puntúan está en las bases.',
+        'concurso': 'El Estatuto Básico del Empleado Público (artículo 61) llama concurso al sistema en el que solo se valoran los méritos, y lo deja como excepción para el acceso. '
+                    'Esta lista reúne los anuncios que dicen «concurso», de tipos muy distintos, y cada uno se rige por sus propias normas: cómo se valora está en sus bases.',
+    }
+    ledes_s = {'concurso': 'Anuncios de acceso que dicen «concurso». Los hay de tipos muy distintos: mira las bases de cada uno.'}
+    for sl, val, tt, expl, tn, icn in SISTEMAS_ACC:
+        cs = SIS.get(sl, [])
+        por_k = collections.Counter(c['cat'] for c in cs if c['cat'] != 'otras').most_common(3)
+        cats_s = ('' if not por_k else ' Las categorías con más convocatorias en esta lista: '
+                  + ', '.join(f'<a href="{U(url_k(k))}">{E(CAT[k])}</a> ({num(v)})' for k, v in por_k) + '.')
+        otros = ''.join(f'<a class="chip t-{tn2}" href="{U(url_s(sl2))}">{ic(icn2)}{E(val2.capitalize())} <small>{num(abiertas_de(SIS.get(sl2, [])))}</small></a>'
+                        for sl2, val2, tt2, expl2, tn2, icn2 in SISTEMAS_ACC if sl2 != sl)
+        extra = (f'<section class="w sec">{sec_h("Otros sistemas de acceso", "Convocatorias abiertas hoy con cada sistema.")}<div class="chips">{otros}'
+                 f'<a class="chip" href="{guia_s}">{ic("book")}Guía: en qué se diferencian</a></div></section>')
+        write(url_s(sl), pagina_listado(url_s(sl), tt, E(ledes_s.get(sl, expl)), cs, [('Inicio', U()), ('Sistema de acceso', U('sistema')), (val.capitalize(), None)], None,
+                                        ficha=fichas_s[sl] + cats_s + ' ' + nota_s, extra=extra, icono=icn, con_filtros=True, tono_ph=tn))
+        urls.append(url_s(sl))
+    filas_s = ''.join(f'<tr><td><b>{E(val.capitalize())}</b></td><td>{E(expl)}</td><td><a href="{U(url_s(sl))}">{num(abiertas_de(SIS.get(sl, [])))} abiertas</a></td></tr>'
+                      for sl, val, tt, expl, tn, icn in SISTEMAS_ACC)
+    t_s = tiles([(val.capitalize(), U(url_s(sl)), f'<span class="n">{num(abiertas_de(SIS.get(sl, [])))}</span> abiertas · {num(len(SIS.get(sl, [])))} en total', tn, icn)
+                 for sl, val, tt, expl, tn, icn in SISTEMAS_ACC])
+    write('sistema', head(f'Oposiciones por sistema de acceso | {SITE}', ajusta_desc('Convocatorias por oposición, por concurso-oposición y por concurso: en qué se diferencia cada sistema de acceso y cuáles tienen hoy el plazo abierto.'), 'sistema')
+          + '<main id="main">' + ph([('Inicio', U()), ('Sistema de acceso', None)], 'Oposiciones por sistema de acceso',
+                                    'Solo pruebas, pruebas y méritos o solo méritos: elige cómo se decide la plaza.', 'violeta', 'scale')
+          + f'<section class="w sec">{t_s}</section><section class="w sec">'
+          + sec_h('Cómo se decide en cada sistema', 'Artículo 61 del Estatuto Básico del Empleado Público.', (guia_s, 'Leer la guía'))
+          + f'<div class="scroll"><table><thead><tr><th>Sistema</th><th>Cómo se decide</th><th>Ahora</th></tr></thead><tbody>{filas_s}</tbody></table></div>'
+          + f'<p class="note">{nota_s} Lo indican {num(n_sis)} de {num(len(ACCESO))} convocatorias de acceso.</p></section></main>' + foot())
+    urls.append('sistema')
+
     # calendario de cierres
     prox, grids, leyenda, secs = calendario_html(ab)
     write('calendario', head(f'Calendario de cierres de oposiciones | {SITE}', 'Qué día termina el plazo de cada oposición abierta: calendario de los próximos dos meses.', 'calendario')
@@ -824,7 +877,7 @@ def paginas_extra(ab):
           + f'<tbody>{tabla_sem}</tbody></table></div></details></div></section>'
           + f'<section class="w sec two"><div class="panel"><h2>{ic("grid")}Por categoría</h2>{hbars(por_cat, n)}</div>'
           + f'<div class="panel"><h2>{ic("map")}Por comunidad autónoma</h2>{hbars(por_ca, n)}</div></section>'
-          + f'<section class="w sec two"><div class="panel"><h2>{ic("scale")}Sistema de acceso</h2>' + hbars([(E(k.capitalize()), v, None) for k, v in sis.most_common()], sum(sis.values())) + f'<p class="note">{num(sum(sis.values()))} de {num(n)} anuncios lo indican.</p>'
+          + f'<section class="w sec two"><div class="panel"><h2>{ic("scale")}Sistema de acceso</h2>' + hbars([(E(k.capitalize()), v, U(url_s(SIS_SLUG[k])) if k in SIS_SLUG else None) for k, v in sis.most_common()], sum(sis.values())) + f'<p class="note">{num(sum(sis.values()))} de {num(n)} anuncios lo indican.</p>'
           + f'<h2 class="mt">{ic("door")}Turno</h2>' + hbars([(E(k.capitalize()), v, None) for k, v in tur.most_common()], sum(tur.values())) + f'<p class="note">{num(sum(tur.values()))} de {num(n)} anuncios lo indican.</p>' + '</div>'
           + f'<div class="panel"><h2>{ic("cap")}Grupo de la plaza</h2>'
           + hbars([(G_NOMBRE[g], gru[g], U(url_t(TIT_DE[g]))) for g in ORDEN_GR if gru[g]])
@@ -875,7 +928,7 @@ def llms_txt(ab):
          f'- [Oposiciones con el plazo abierto]({A("plazos-abiertos")}): todas las convocatorias en plazo, ordenadas por fecha de cierre',
          f'- [Calendario de cierres]({A("calendario")}): último día de plazo de cada convocatoria en los próximos dos meses',
          f'- [Por categoría]({A("oposiciones")})', f'- [Por provincia]({A("provincias")})', f'- [Por comunidad autónoma]({A("comunidades")})',
-         f'- [Por titulación]({A("titulacion")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
+         f'- [Por titulación]({A("titulacion")})', f'- [Por sistema de acceso]({A("sistema")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
          f'- [Novedades de procesos: admitidos, aprobados, tribunales]({A("novedades")})', f'- [Estadísticas]({A("estadisticas")})',
          f'- [Alertas y RSS]({A("alertas")}): feed general en {A("rss.xml")}', '', '## Categorías', '']
     L += [f'- [Oposiciones de {CAT[k]}]({A(url_k(k))})' if k != 'otras' else f'- [Otras oposiciones]({A(url_k(k))})' for k in cats]
@@ -885,6 +938,8 @@ def llms_txt(ab):
     L += [f'- [Oposiciones en {p}]({A(url_p(p))})' for p in sorted(PROVS)]
     L += ['', '## Según la titulación', '']
     L += [f'- [{tt}]({A(url_t(sl))}): {expl}' for sl, tt, expl, *_ in TITULACIONES]
+    L += ['', '## Según el sistema de acceso', '']
+    L += [f'- [{tt}]({A(url_s(sl))}): {expl}' for sl, val, tt, expl, *_ in SISTEMAS_ACC]
     L += ['', '## Guías', '']
     L += [f'- [{g["titulo"]}]({A(url_g(g["slug"]))}): {g["resumen"]}' for g in GUIAS]
     L += ['', '## Optional', '', f'- [Sitemap]({A("sitemap.xml")}): todas las páginas indexables, con fecha de la última convocatoria',

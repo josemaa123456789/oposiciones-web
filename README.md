@@ -40,6 +40,7 @@ python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 - **`/llms.txt`:** qué es la web, de dónde salen los datos y las secciones principales con su URL.
 - **Grupo de la plaza:** `extraer.py` lo lee del anuncio o lo deduce de la subescala cuando la ley fija la equivalencia (marcado como deducido en la ficha). Lo que no se lee se deja vacío.
 - **Calendario de cierres** (`/calendario`) y **estadísticas** (`/estadisticas`).
+- **Por sistema de acceso** (`/sistema`, `/sistema/oposicion`, `/sistema/concurso-oposicion`, `/sistema/concurso`): solo convocatorias de acceso cuyo anuncio nombra el sistema (`SISTEMAS_ACC` en `src/build.py`). Los textos repiten lo que dice la guía sobre el artículo 61 del TREBEP; el listado de «concurso» mezcla tipos muy distintos (profesorado universitario, jefaturas) y por eso no promete nada sobre cómo se valora. Enlazan aquí el pie, la ficha de cada convocatoria, las estadísticas, la guía y `llms.txt`.
 - **Guardadas** (`/guardadas`): estrella en cada convocatoria; se guarda en `localStorage` del visitante, sin cuentas ni datos enviados.
 - **Calendario personal:** cada convocatoria abierta tiene su `.ics` (`/ics/…`, aviso 3 días antes) y enlace a Google Calendar.
 - **Compartir:** WhatsApp, Telegram y copiar enlace (en móvil, el menú nativo de compartir).
