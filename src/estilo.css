@@ -397,3 +397,17 @@ details.tabla .scroll{margin-top:12px;max-height:360px;overflow:auto}
 @media print{.fav,.share,.toast{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 @media print{.top,.filtros,.ad,footer,.count .btns{display:none}}
+/* Seguimiento de la convocatoria: línea de tiempo con los anuncios posteriores del BOE */
+.tl{list-style:none;margin:0;padding:0;display:grid}
+.tl li{position:relative;padding:0 0 22px 34px}
+.tl li:not(:last-child)::after{content:"";position:absolute;left:8px;top:22px;bottom:0;width:2px;background:var(--line)}
+.tl-dot{position:absolute;left:0;top:4px;width:18px;height:18px;border-radius:50%;background:var(--c,var(--brand));box-shadow:0 0 0 4px var(--cs,var(--brandS))}
+.tl-c{display:grid;gap:6px}
+.tl-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.tl-h time{font-weight:700}
+.tl-c p{margin:0;color:var(--mut);max-width:72ch}
+.tl-a{display:inline-flex;align-items:center;gap:6px;width:max-content;font-weight:600;font-size:15px;color:var(--brand)}
+.tl-a small{color:var(--mut);font-weight:400}
+.tl-alerta{display:flex;gap:10px;align-items:flex-start;margin:0 0 18px;padding:14px 16px;border-radius:12px;background:var(--rojoS);color:var(--ink);font-weight:600}
+.tl-alerta svg.i{flex:none;color:var(--rojo);margin-top:2px}
+a.tag{text-decoration:none}
