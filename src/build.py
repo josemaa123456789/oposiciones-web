@@ -161,20 +161,47 @@ def nombre(c):
     elif re.search(r'concurso (general|espec[ií]fico|de m[eé]ritos|de traslados)', rem, re.I): lab = corto('Concurso de provisión de puestos' + (' ' + re.search(r'puestos de trabajo (en .+?)\.?$', rem).group(1) if re.search(r'puestos de trabajo (en .+?)\.?$', rem) else ''))
     else:
         cu = re.search(r'(?:en el|en la|al|a la) ((?:Cuerpo|Escala|Carrera)[^,.;]{3,90})', rem)
-        lab = ('Oposiciones al ' + cu.group(1)) if cu else corto(rem[0].upper() + rem[1:].rstrip('.'))
+        lab = (('Oposiciones a la ' if re.match(r'(Escala|Carrera)', cu.group(1)) else 'Oposiciones al ') + cu.group(1)) if cu else corto(rem[0].upper() + rem[1:].rstrip('.'))
     return lab, org
 
 
 def titulo_conv(c, con_fecha=False):
-    """Título de la página de una convocatoria. Sin municipio se añade el organismo, y si aun así se repite, la fecha del BOE."""
+    """Título de la página de una convocatoria. Sin municipio se añade el organismo, y si aun así se repite, la fecha del BOE.
+    Si pasa de 65 caracteres (lo que Google suele mostrar), se acorta por pasos: primero el sufijo y luego el
+    nombre del puesto, que va delante para que coincida con lo que se busca («Técnico de gestión en Moaña»)."""
     lab, org = nombre(c)
-    base = f'{lab} en {c["mun"]}' + (f' ({c["prov"]})' if c['prov'] else '') if c['mun'] else lab
+    y = dt.date.fromisoformat(c["fecha"]).year
+    lugar = (f' en {c["mun"]}' + (f' ({c["prov"]})' if c['prov'] else '')) if c['mun'] else ''
+    base = lab + lugar
     if not c['mun'] and org and org.lower() not in base.lower():
         o = org if len(org) <= 60 else org[:60].rsplit(' ', 1)[0] + '…'
         base += f' · {o}'
-    if con_fecha:
-        base += f' ({c["id"]})'
-    return f'{base} | Oposiciones {dt.date.fromisoformat(c["fecha"]).year}'
+    ref = f' ({c["id"]})' if con_fecha else ''
+    t = f'{base}{ref} | Oposiciones {y}'
+    if len(t) <= 65: return t
+    t = f'{base}{ref} · {y}'
+    if len(t) <= 65: return t
+    if c['plazas']:
+        p = c['plazas'][0]; n = p['n']; k = len(c['plazas']) - 1
+        cnt = f"{n} {'plaza' if n == 1 else 'plazas'}" + (f' y {k} más' if k else '')
+        den = re.sub(r'\s*\([^)]*\)', '', p['den']).strip(' ,.')
+        den = re.split(r',| de la plantilla| del cuerpo| de la escala| de la subescala| para | mediante | por el sistema', den, maxsplit=1)[0].strip()
+        den = den[:1].upper() + den[1:]
+    else:
+        cnt, den = '', lab
+    corta = lambda x, m: x if len(x) <= m else x[:m].rsplit(' ', 1)[0].rstrip(' ,.-/') + '…'
+    if c['mun']: sitios = [lugar, f' en {c["mun"]}']
+    elif org and org.lower() not in den.lower(): sitios = [f' · {org}', f' · {corta(org, 40)}']
+    else: sitios = ['']
+    colas = [x for sitio in sitios for x in ([f'{sitio}{ref} · {cnt}'] if cnt else []) + [f'{sitio}{ref}']]
+    cola = next((x for x in colas if len(den) + len(x) <= 65), None)
+    if cola is None:
+        cola = colas[-1]
+        if len(den) > 40 and len(den) + len(cola) > 65:
+            corte = den[:max(65 - len(cola) - 1, 40)].rsplit(' ', 1)[0].rstrip(' ,.-/')
+            if corte.split(' ')[-1].lower() in MENORES: corte = corte.rsplit(' ', 1)[0]
+            den = corte + '…'
+    return den + cola
 
 
 def titulos_unicos(cs):
