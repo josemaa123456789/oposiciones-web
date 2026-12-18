@@ -617,6 +617,37 @@ def pagina_listado(path, h1, lede, cs, crumbs_items, desc, ficha='', extra='', k
 {f'<section class="w sec">{sec_h("Convocatorias recientes", "Con el plazo cerrado o con el plazo en las bases.")}{lista(resto, con_tag=not k)}</section>' if resto else ''}{extra}</main>''' + foot())
 
 
+def faq_html(qs):
+    """Preguntas frecuentes visibles + FAQPage con el mismo texto."""
+    ld = json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": re.sub('<[^>]+>', '', a)}} for q, a in qs]}, ensure_ascii=False)
+    return (f'<section class="w sec faq">{sec_h("Preguntas frecuentes")}' + ''.join(f'<details><summary>{E(q)}</summary><p>{a}</p></details>' for q, a in qs)
+            + f'</section><script type="application/ld+json">{ld}</script>')
+
+
+def faq_cat(k, kps):
+    """FAQ de una categoría, solo con cifras sacadas de las convocatorias del BOE que tiene la web."""
+    cs, nom = CATS[k], CAT[k].lower()
+    ab = sorted([c for c in cs if abierta(c)], key=lambda c: c['plazo']['cierre'])
+    qs = []
+    if ab:
+        pl_ab = sum(c['total'] or 0 for c in ab)
+        prox = ab[0]; lab, org = nombre(prox)
+        qs.append((f'¿Cuántas oposiciones de {nom} hay abiertas ahora?',
+                   f'A {fecha(HOY.isoformat())} hay {pl(len(ab), "convocatoria", "convocatorias")} de {E(nom)} con el plazo abierto según el BOE'
+                   + (f', con al menos {pl(pl_ab, "plaza", "plazas")} anunciadas' if pl_ab else '') + '. '
+                   + f'La primera en cerrar es «{E(lab)}»' + ('' if org.split(' (')[0] in lab else f' ({E(org)})') + f', con cierre estimado el {fecha(prox["plazo"]["cierre"])}: confirma siempre la fecha en las bases.'))
+    else:
+        qs.append((f'¿Hay oposiciones de {nom} abiertas ahora?', f'A {fecha(HOY.isoformat())} no hay ninguna convocatoria de {E(nom)} con el plazo abierto en el BOE. Abajo tienes las más recientes.'))
+    if len(kps) >= 3:
+        qs.append((f'¿Dónde se convocan más oposiciones de {nom}?',
+                   'Entre las convocatorias publicadas en el BOE que recoge esta web, las provincias con más son '
+                   + ', '.join(f'{E(pp)} ({len(KP[(k, pp)])})' for pp in kps[:3]) + '.'))
+    qs.append((f'¿Cómo me entero de las nuevas convocatorias de {nom}?',
+               f'Sin registrarte: suscríbete al <a href="{U(f"rss/{k}.xml")}">feed RSS de {E(nom)}</a>, que se actualiza cada día con el BOE, o guarda las que te interesen y descarga su fecha de cierre en tu calendario.'))
+    return faq_html(qs)
+
+
 # ---------------- ampliaciones: .ics, RSS, comunidades, titulación, categoría x provincia, calendario, estadísticas
 def ics_bytes(c):
     lab, org = nombre(c)
@@ -995,7 +1026,7 @@ if __name__ == '__main__':
                        + ''.join(f'<a class="chip" href="{U(url_kca(k, cc))}">{ic("map")}{E(cc)} <small>{len(CAKP[(k, cc)])}</small></a>' for cc in kcas) + '</div></section>') + extra_k
         write(url_k(k), pagina_listado(url_k(k), f'Oposiciones de {CAT[k]}' if k != 'otras' else 'Otras oposiciones', f'Convocatorias de {E(CAT[k].lower())} publicadas en el BOE, con su plazo y sus bases.',
                                        CATS[k], [('Inicio', U()), ('Categorías', U('oposiciones')), (CAT[k], None)], None, FICHAS.get(k, ''), k=k,
-                                       extra=extra_k, rss=(f'rss/{k}.xml', f'{SITE}: {CAT[k]}')))
+                                       extra=extra_k + (faq_cat(k, kps) if k != 'otras' else ''), rss=(f'rss/{k}.xml', f'{SITE}: {CAT[k]}')))
         urls.append(url_k(k))
     ab_top = [c for c in ACCESO if abierta(c)]
     write('oposiciones', head(f'Oposiciones por categoría | {SITE}', ajusta_desc(f'Oposiciones por categoría: policía local, bomberos, auxiliar administrativo, conserjes, oficios y {len(cats) - 5} tipos de plaza más, con {pl(len(ab_top), "convocatoria abierta", "convocatorias abiertas")} hoy.'), 'oposiciones') + '<main id="main">'

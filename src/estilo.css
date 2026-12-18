@@ -397,3 +397,4 @@ details.tabla .scroll{margin-top:12px;max-height:360px;overflow:auto}
 @media print{.fav,.share,.toast{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 @media print{.top,.filtros,.ad,footer,.count .btns{display:none}}
+.faq details{border-top:1px solid var(--line,#e3e6ee);padding:14px 0}.faq details:last-of-type{border-bottom:1px solid var(--line,#e3e6ee)}.faq summary{cursor:pointer;font-weight:600}.faq details p{margin:10px 0 0;max-width:72ch}
