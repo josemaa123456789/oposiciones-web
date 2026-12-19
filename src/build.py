@@ -348,7 +348,7 @@ LOGO = lambda: f'<a class="logo" href="{U()}"><span class="mark">{ic("check")}</
 
 def seccion(path):
     s = (path or '').split('/')[0]
-    return {'plazos-abiertos': 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
+    return {'plazos-abiertos': 'plazos', 'mas-plazas': 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
             'comunidad': 'prov', 'comunidades': 'prov', 'titulacion': 'tit', 'guia': 'guias', 'guias': 'guias', 'funcionarios': 'func',
             'calendario': 'cal', 'guardadas': 'fav'}.get(s)
 
@@ -984,6 +984,7 @@ def llms_txt(ab):
          f'- Web independiente: no pertenece a ninguna administración. Se financia con publicidad (AdSense). Metodología: {A("sobre-los-datos")}', '',
          '## Secciones principales', '',
          f'- [Oposiciones con el plazo abierto]({A("plazos-abiertos")}): todas las convocatorias en plazo, ordenadas por fecha de cierre',
+         f'- [Oposiciones abiertas con más plazas]({A("mas-plazas")}): convocatorias en plazo ordenadas por número de plazas',
          f'- [Calendario de cierres]({A("calendario")}): último día de plazo de cada convocatoria en los próximos dos meses',
          f'- [Por categoría]({A("oposiciones")})', f'- [Por provincia]({A("provincias")})', f'- [Por comunidad autónoma]({A("comunidades")})',
          f'- [Por titulación]({A("titulacion")})', f'- [Por sistema de acceso]({A("sistema")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
@@ -1062,10 +1063,30 @@ if __name__ == '__main__':
     urls.append('provincias')
     # plazos
     ab = sorted([c for c in ACCESO if abierta(c)], key=lambda c: c['plazo']['cierre'])
-    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', 'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre.', ab,
+    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', f'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre. <a href="{U("mas-plazas")}">Ver las que tienen más plazas</a>.', ab,
                                             [('Inicio', U()), ('Plazos abiertos', None)], ajusta_desc(f'{pl(len(ab), "oposición", "oposiciones")} con el plazo de solicitudes abierto hoy y {pl(sum(c["total"] or 0 for c in ab), "plaza", "plazas")}, ordenadas por fecha de cierre.'),
                                             icono='bell', con_filtros=True, tono_ph='verde', ord_abiertas=ab))
     urls.append('plazos-abiertos')
+    # oposiciones abiertas con más plazas (solo las que dicen cuántas en el anuncio)
+    mp = sorted([c for c in ab if c['total']], key=lambda c: (-c['total'], c['plazo']['cierre']))
+    if mp:
+        pz_mp = sum(c['total'] for c in mp)
+        por_k = {}
+        for c in mp: por_k[c['cat']] = por_k.get(c['cat'], 0) + c['total']
+        top = mp[0]; lab0, org0 = nombre(top)
+        qs_mp = [('¿Qué oposición abierta tiene más plazas ahora?',
+                  f'A {fecha(HOY.isoformat())}, «{E(lab0)}»' + ('' if org0.split(' (')[0] in lab0 else f' ({E(org0)})') + (f', con {pl(top["total"], "plaza", "plazas")},' if not lab0.startswith(str(top["total"])) else ',') + f' con cierre estimado el {fecha(top["plazo"]["cierre"])}. Confirma siempre el plazo en las bases.'),
+                 ('¿Cuántas plazas hay en las oposiciones abiertas?', f'Las {num(len(mp))} convocatorias abiertas que indican el número de plazas suman {pl(pz_mp, "plaza", "plazas")}. Otras {num(len(ab) - len(mp))} abiertas no lo dicen en el anuncio del BOE y no cuentan aquí.'),
+                 ('¿En qué tipo de plaza hay más oportunidades?', 'Por plazas abiertas hoy: ' + ', '.join(f'{E(CAT[kk].lower())} ({num(v)})' for kk, v in sorted(por_k.items(), key=lambda t: -t[1])[:3]) + '.'),
+                 ('¿Más plazas significa más fácil aprobar?', 'No necesariamente: también cuentan los aspirantes que se presentan y el sistema de acceso. En un concurso-oposición los méritos pesan, y en un concurso solo cuentan los méritos. Lo explicamos en la <a href="' + U('sistema') + '">guía de sistemas de acceso</a>.')]
+        extra_mp = (f'<section class="w sec">{sec_h("Plazas abiertas por tipo de plaza", "Suma de las plazas que anuncian las convocatorias abiertas hoy.")}'
+                    + hbars([(f'{E(CAT[kk])}', v, U(url_k(kk))) for kk, v in sorted(por_k.items(), key=lambda t: -t[1])], pz_mp) + '</section>' + faq_html(qs_mp))
+        write('mas-plazas', pagina_listado('mas-plazas', 'Oposiciones abiertas con más plazas', f'Las {num(len(mp))} convocatorias con el plazo abierto hoy que indican cuántas plazas ofrecen, de más a menos plazas.', mp,
+                                           [('Inicio', U()), ('Plazos abiertos', U('plazos-abiertos')), ('Con más plazas', None)],
+                                           ajusta_desc(f'Oposiciones con el plazo abierto ordenadas por número de plazas: {pl(pz_mp, "plaza", "plazas")} en {pl(len(mp), "convocatoria", "convocatorias")}, la mayor con {num(top["total"])}.'),
+                                           ficha='Las plazas son las que dice el anuncio del BOE. Un anuncio puede agrupar varios puestos, y algunas convocatorias amplían o reducen plazas después: confírmalo en las bases.',
+                                           extra=extra_mp, icono='users', tono_ph='verde'))
+        urls.append('mas-plazas')
     write('funcionarios', pagina_listado('funcionarios', 'Para funcionarios: concursos y libre designación', 'Convocatorias para cambiar de puesto dentro de la administración. Solo pueden presentarse funcionarios de carrera.',
                                          INTERNO, [('Inicio', U()), ('Para funcionarios', None)], ajusta_desc(f'Concursos de méritos y puestos de libre designación para funcionarios de carrera: {pl(sum(1 for c in INTERNO if abierta(c)), "convocatoria abierta", "convocatorias abiertas")} hoy en el BOE.'),
                                          icono='briefcase', con_filtros=True, tono_ph='violeta'))
