@@ -348,7 +348,7 @@ LOGO = lambda: f'<a class="logo" href="{U()}"><span class="mark">{ic("check")}</
 
 def seccion(path):
     s = (path or '').split('/')[0]
-    return {'plazos-abiertos': 'plazos', 'mas-plazas': 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
+    return {'plazos-abiertos': 'plazos', 'mas-plazas': 'plazos', 'ultimos-dias': 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
             'comunidad': 'prov', 'comunidades': 'prov', 'titulacion': 'tit', 'guia': 'guias', 'guias': 'guias', 'funcionarios': 'func',
             'calendario': 'cal', 'guardadas': 'fav'}.get(s)
 
@@ -985,6 +985,7 @@ def llms_txt(ab):
          '## Secciones principales', '',
          f'- [Oposiciones con el plazo abierto]({A("plazos-abiertos")}): todas las convocatorias en plazo, ordenadas por fecha de cierre',
          f'- [Oposiciones abiertas con más plazas]({A("mas-plazas")}): convocatorias en plazo ordenadas por número de plazas',
+         f'- [Oposiciones que cierran esta semana]({A("ultimos-dias")}): convocatorias cuyo plazo termina en los próximos 7 días',
          f'- [Calendario de cierres]({A("calendario")}): último día de plazo de cada convocatoria en los próximos dos meses',
          f'- [Por categoría]({A("oposiciones")})', f'- [Por provincia]({A("provincias")})', f'- [Por comunidad autónoma]({A("comunidades")})',
          f'- [Por titulación]({A("titulacion")})', f'- [Por sistema de acceso]({A("sistema")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
@@ -1063,7 +1064,7 @@ if __name__ == '__main__':
     urls.append('provincias')
     # plazos
     ab = sorted([c for c in ACCESO if abierta(c)], key=lambda c: c['plazo']['cierre'])
-    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', f'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre. <a href="{U("mas-plazas")}">Ver las que tienen más plazas</a>.', ab,
+    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', f'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre. <a href="{U("ultimos-dias")}">Ver las que cierran esta semana</a> o <a href="{U("mas-plazas")}">las que tienen más plazas</a>.', ab,
                                             [('Inicio', U()), ('Plazos abiertos', None)], ajusta_desc(f'{pl(len(ab), "oposición", "oposiciones")} con el plazo de solicitudes abierto hoy y {pl(sum(c["total"] or 0 for c in ab), "plaza", "plazas")}, ordenadas por fecha de cierre.'),
                                             icono='bell', con_filtros=True, tono_ph='verde', ord_abiertas=ab))
     urls.append('plazos-abiertos')
@@ -1087,6 +1088,21 @@ if __name__ == '__main__':
                                            ficha='Las plazas son las que dice el anuncio del BOE. Un anuncio puede agrupar varios puestos, y algunas convocatorias amplían o reducen plazas después: confírmalo en las bases.',
                                            extra=extra_mp, icono='users', tono_ph='verde'))
         urls.append('mas-plazas')
+    # oposiciones cuyo plazo termina en los próximos 7 días (fecha de cierre estimada, igual que en el resto de la web)
+    ud = [c for c in ab if dias(c) is not None and dias(c) < 7]  # hoy y los seis días siguientes
+    if ud:
+        hoy_n = sum(1 for c in ud if dias(c) == 0); pz_ud = sum(c['total'] or 0 for c in ud)
+        ult = max(ud, key=lambda c: c['plazo']['cierre'])
+        qs_ud = [('¿Qué oposiciones cierran esta semana?', f'A {fecha(HOY.isoformat())}, {pl(len(ud), "convocatoria termina", "convocatorias terminan")} su plazo en los próximos siete días' + (f', {pl(hoy_n, "una de ellas hoy mismo", "de ellas hoy mismo")}' if hoy_n else '') + '. Están en la lista de arriba, de la que cierra antes a la que cierra después.'),
+                 ('¿Cómo se cuenta el plazo de una oposición?', 'Lo fijan las bases, casi siempre en días hábiles a partir del día siguiente a la publicación del extracto en el BOE. Los días hábiles no incluyen sábados, domingos ni festivos (artículo 30 de la Ley 39/2015). Aquí la fecha de cierre es una estimación que descuenta los festivos nacionales, no los autonómicos ni los locales: si estás al límite, cuenta tú los días con el calendario de tu comunidad o pregunta al organismo.'),
+                 ('¿Hasta qué hora puedo presentar la solicitud el último día?', 'En el registro electrónico se puede presentar a cualquier hora, y el plazo acaba al terminar el último día, salvo que las bases digan otra cosa. Aun así, no lo dejes para el final: la sede electrónica puede ir lenta y algunas convocatorias piden pagar antes la tasa.'),
+                 ('¿Qué pasa si se me pasa el plazo?', 'La solicitud presentada fuera de plazo queda excluida. Lo que sí puedes hacer es preparar la siguiente: guarda las convocatorias que te interesen en este navegador o suscríbete al RSS de tu categoría o provincia en <a href="' + U('alertas') + '">alertas</a> para enterarte el mismo día que salen.')]
+        write('ultimos-dias', pagina_listado('ultimos-dias', 'Oposiciones que cierran esta semana', f'Las {pl(len(ud), "convocatoria", "convocatorias")} con el plazo de solicitudes abierto que terminan en los próximos siete días, de la más urgente a la última. <a href="{U("plazos-abiertos")}">Ver todos los plazos abiertos</a> o el <a href="{U("calendario")}">calendario de cierres</a>.', ud,
+                                             [('Inicio', U()), ('Plazos abiertos', U('plazos-abiertos')), ('Cierran esta semana', None)],
+                                             ajusta_desc(f'Oposiciones a punto de cerrar: {pl(len(ud), "convocatoria termina", "convocatorias terminan")} el plazo en los próximos 7 días' + (f', con {pl(pz_ud, "plaza", "plazas")}' if pz_ud else '') + '. Fechas de cierre estimadas del BOE.'),
+                                             ficha='La fecha de cierre es una estimación a partir del anuncio del BOE: cuenta fines de semana y festivos nacionales, no los autonómicos ni locales. La referencia válida son las bases.',
+                                             extra=faq_html(qs_ud), icono='bell', con_filtros=True, tono_ph='verde', ord_abiertas=ud))
+        urls.append('ultimos-dias')
     write('funcionarios', pagina_listado('funcionarios', 'Para funcionarios: concursos y libre designación', 'Convocatorias para cambiar de puesto dentro de la administración. Solo pueden presentarse funcionarios de carrera.',
                                          INTERNO, [('Inicio', U()), ('Para funcionarios', None)], ajusta_desc(f'Concursos de méritos y puestos de libre designación para funcionarios de carrera: {pl(sum(1 for c in INTERNO if abierta(c)), "convocatoria abierta", "convocatorias abiertas")} hoy en el BOE.'),
                                          icono='briefcase', con_filtros=True, tono_ph='violeta'))
