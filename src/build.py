@@ -121,6 +121,8 @@ ACCESO = [c for c in CONV if not c['interno']]
 SEG = enlazar(TODOS)  # convocatoria -> anuncios posteriores del BOE que la citan (scripts/seguimiento.py)
 SEG_DE = {y['id']: k for k, v in SEG.items() for y in v}
 INTERNO = [c for c in CONV if c['interno']]
+PROX = 2027  # página «Oposiciones 2027»: cierran su plazo en ese año o se publican en él. La URL es fija: no se borra al cambiar de año.
+PROX_PATH = f'oposiciones-{PROX}'
 
 
 def abierta(c): return bool(c['plazo']) and c['plazo']['cierre'] >= HOY.isoformat()
@@ -351,7 +353,7 @@ LOGO = lambda: f'<a class="logo" href="{U()}"><span class="mark">{ic("check")}</
 
 def seccion(path):
     s = (path or '').split('/')[0]
-    return {'plazos-abiertos': 'plazos', 'mas-plazas': 'plazos', 'ultimos-dias': 'plazos', 'nuevas-oposiciones': 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
+    return {'plazos-abiertos': 'plazos', 'mas-plazas': 'plazos', 'ultimos-dias': 'plazos', 'nuevas-oposiciones': 'plazos', PROX_PATH: 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
             'comunidad': 'prov', 'comunidades': 'prov', 'titulacion': 'tit', 'guia': 'guias', 'guias': 'guias', 'funcionarios': 'func',
             'calendario': 'cal', 'guardadas': 'fav'}.get(s)
 
@@ -651,7 +653,7 @@ def pagina_listado(path, h1, lede, cs, crumbs_items, desc, ficha='', extra='', k
             f'<div><dt>Plazas anunciadas</dt><dd>{num(sum(c["total"] or 0 for c in cs))}</dd></div></dl>')
     call = (f'<section class="w sec t-{tono_ph}"><div class="callout"><span class="ico">{ic("info")}</span><div><h2>Qué tienes que saber</h2><p>{ficha}</p></div></div></section>') if ficha else ''
     if cs: LASTMOD[path] = max(c['fecha'] for c in cs)
-    t_h1 = f'{h1} {HOY.year}' if h1.startswith('Oposiciones') and str(HOY.year) not in h1 else h1
+    t_h1 = f'{h1} {HOY.year}' if h1.startswith('Oposiciones') and not re.search(r'\b20\d\d\b', h1) else h1
     titulo = f'{t_h1} | {SITE}' if len(t_h1) + len(SITE) + 3 <= 65 else t_h1
     if desc is None: desc = desc_listado(t_h1, cs, ab)
     return (head(titulo, desc, path, rss=rss, noindex=noindex) + '<main id="main">' + ph(crumbs_items, E(t_h1), lede, tono_ph, icono, kpis) + call
@@ -1030,6 +1032,7 @@ def llms_txt(ab):
          f'- [Oposiciones abiertas con más plazas]({A("mas-plazas")}): convocatorias en plazo ordenadas por número de plazas',
          f'- [Oposiciones que cierran esta semana]({A("ultimos-dias")}): convocatorias cuyo plazo termina en los próximos 7 días',
          f'- [Nuevas oposiciones de esta semana]({A("nuevas-oposiciones")}): convocatorias de acceso publicadas en el BOE en los últimos 7 días',
+         f'- [Oposiciones {PROX}]({A(PROX_PATH)}): convocatorias cuyo plazo termina en {PROX} o publicadas ese año',
          f'- [Calendario de cierres]({A("calendario")}): último día de plazo de cada convocatoria en los próximos dos meses',
          f'- [Por categoría]({A("oposiciones")})', f'- [Por provincia]({A("provincias")})', f'- [Por comunidad autónoma]({A("comunidades")})',
          f'- [Por titulación]({A("titulacion")})', f'- [Por sistema de acceso]({A("sistema")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
@@ -1108,7 +1111,7 @@ if __name__ == '__main__':
     urls.append('provincias')
     # plazos
     ab = sorted([c for c in ACCESO if abierta(c)], key=lambda c: c['plazo']['cierre'])
-    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', f'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre. <a href="{U("ultimos-dias")}">Ver las que cierran esta semana</a>, <a href="{U("mas-plazas")}">las que tienen más plazas</a> o <a href="{U("nuevas-oposiciones")}">las nuevas de esta semana</a>.', ab,
+    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', f'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre. <a href="{U("ultimos-dias")}">Ver las que cierran esta semana</a>, <a href="{U("mas-plazas")}">las que tienen más plazas</a>, <a href="{U("nuevas-oposiciones")}">las nuevas de esta semana</a> o <a href="{U(PROX_PATH)}">las que cierran en {PROX}</a>.', ab,
                                             [('Inicio', U()), ('Plazos abiertos', None)], ajusta_desc(f'{pl(len(ab), "oposición", "oposiciones")} con el plazo de solicitudes abierto hoy y {pl(sum(c["total"] or 0 for c in ab), "plaza", "plazas")}, ordenadas por fecha de cierre.'),
                                             icono='bell', con_filtros=True, tono_ph='verde', ord_abiertas=ab))
     urls.append('plazos-abiertos')
@@ -1165,6 +1168,27 @@ if __name__ == '__main__':
                                                    ficha='Se actualiza cada día con el BOE. La fecha de cierre es una estimación a partir del anuncio: la referencia válida son las bases oficiales.',
                                                    extra=faq_html(qs_nv), icono='bell', con_filtros=True, tono_ph='verde', ord_abiertas=nv_ab))
         urls.append('nuevas-oposiciones')
+    # «Oposiciones 2027»: plazo que termina ese año o publicadas en él (solo lo que ya está en el BOE)
+    ini_px, fin_px = f'{PROX}-01-01', f'{PROX}-12-31'
+    px = [c for c in ACCESO if ini_px <= c['fecha'] <= fin_px or (c['plazo'] and ini_px <= c['plazo']['cierre'] <= fin_px)]
+    if px:
+        px_ab = sorted([c for c in px if abierta(c)], key=lambda c: c['plazo']['cierre'])
+        pz_px = sum(c['total'] or 0 for c in px_ab); por_k_px = {}
+        for c in px_ab: por_k_px[c['cat']] = por_k_px.get(c['cat'], 0) + 1
+        top_px = [kk for kk, v in sorted(por_k_px.items(), key=lambda t: -t[1]) if kk != 'otras'][:3]
+        ult_px = f' La última cierra, según nuestra estimación, el {fecha(px_ab[-1]["plazo"]["cierre"])}.' if px_ab else ''
+        qs_px = [(f'¿Qué oposiciones hay para {PROX}?', f'A {fecha(HOY.isoformat())} hay {pl(len(px_ab), "convocatoria abierta", "convocatorias abiertas")} en el BOE cuyo plazo termina en {PROX}' + (f', con {pl(pz_px, "plaza anunciada", "plazas anunciadas")}' if pz_px else '') + '.' + (' Por tipo de plaza, las que más se repiten son ' + ', '.join(f'<a href="{U(url_k(kk))}">{E(CAT[kk].lower())}</a> ({num(por_k_px[kk])})' for kk in top_px) + '.' if top_px else '') + ult_px),
+                 (f'¿Cuándo saldrán las demás oposiciones de {PROX}?', 'No hay una fecha única: cada administración convoca cuando quiere dentro de sus plazos. La ley la obliga a aprobar cada año su oferta de empleo público, a publicarla en el diario oficial y a ejecutarla en un máximo de tres años (artículo 70 del Estatuto Básico del Empleado Público). Por eso muchas plazas que se convoquen este año vienen de ofertas anteriores. Aquí aparecen cuando su convocatoria sale en el BOE, no antes.'),
+                 ('¿Los festivos de Navidad cuentan para el plazo?', 'Depende de las bases. Si el plazo va en días hábiles, no cuentan los sábados, los domingos ni los festivos, como el 25 de diciembre o el 1 de enero (artículo 30 de la Ley 39/2015). Si va en días naturales, cuentan todos, y si el último día es inhábil el plazo pasa al siguiente día hábil. Los festivos autonómicos y locales no entran en nuestra estimación.'),
+                 ('¿Puedo presentarme si acabo el título más tarde?', 'Por regla general, los requisitos, también la titulación, se deben cumplir el último día del plazo de solicitudes. Las bases de cada convocatoria lo concretan. Mira qué pide cada grupo en <a href="' + U('titulacion') + '">oposiciones por titulación</a>.')]
+        extra_px = (f'<section class="w sec">{sec_h("Por tipo de plaza", f"Convocatorias abiertas hoy que cierran en {PROX}.")}'
+                    + hbars([(E(CAT[kk]), v, U(url_k(kk))) for kk, v in sorted(por_k_px.items(), key=lambda t: -t[1])], len(px_ab)) + '</section>') if px_ab else ''
+        write(PROX_PATH, pagina_listado(PROX_PATH, f'Oposiciones {PROX}: convocatorias y plazos', f'Las convocatorias publicadas en el BOE a las que te puedes presentar en {PROX}, de la que cierra antes a la que cierra después. Se añaden las nuevas cada día. <a href="{U("plazos-abiertos")}">Ver todos los plazos abiertos</a> o el <a href="{U("calendario")}">calendario de cierres</a>.', px,
+                                        [('Inicio', U()), ('Plazos abiertos', U('plazos-abiertos')), (f'Oposiciones {PROX}', None)],
+                                        ajusta_desc(f'Oposiciones {PROX}: {pl(len(px_ab), "convocatoria abierta", "convocatorias abiertas")} en el BOE' + (f' y {pl(pz_px, "plaza", "plazas")}' if pz_px else '') + f' cuyo plazo termina en {PROX}.'),
+                                        ficha='Solo salen convocatorias ya publicadas en el BOE, no previsiones. La fecha de cierre es una estimación a partir del anuncio: la referencia válida son las bases oficiales.',
+                                        extra=extra_px + faq_html(qs_px), icono='cal', con_filtros=True, tono_ph='verde', ord_abiertas=px_ab))
+        urls.append(PROX_PATH)
     write('funcionarios', pagina_listado('funcionarios', 'Para funcionarios: concursos y libre designación', 'Convocatorias para cambiar de puesto dentro de la administración. Solo pueden presentarse funcionarios de carrera.',
                                          INTERNO, [('Inicio', U()), ('Para funcionarios', None)], ajusta_desc(f'Concursos de méritos y puestos de libre designación para funcionarios de carrera: {pl(sum(1 for c in INTERNO if abierta(c)), "convocatoria abierta", "convocatorias abiertas")} hoy en el BOE.'),
                                          icono='briefcase', con_filtros=True, tono_ph='violeta'))
@@ -1209,7 +1233,7 @@ if __name__ == '__main__':
                                          "query-input": "required name=search_term_string"}}, ensure_ascii=False)
     top_cats = sorted(cats, key=lambda k: -abiertas_de(CATS[k]))
     cats_home = sorted(cats, key=lambda k: (k == 'otras', -abiertas_de(CATS[k])))
-    quick = ''.join(f'<a class="chip" href="{U(url_k(k))}">{ic(tono(k)[1])}{E(CAT[k])} <small>{abiertas_de(CATS[k])}</small></a>' for k in top_cats[:5] if k != 'otras')
+    quick = ''.join(f'<a class="chip" href="{U(url_k(k))}">{ic(tono(k)[1])}{E(CAT[k])} <small>{abiertas_de(CATS[k])}</small></a>' for k in top_cats[:5] if k != 'otras') + f'<a class="chip" href="{U(PROX_PATH)}">{ic("cal")}Oposiciones {PROX}</a>'
     top_prov = sorted(PROVS, key=lambda p: -abiertas_de(PROVS[p]))[:18]
     prov_chips = ''.join(f'<a class="chip t-{CICLO[i % len(CICLO)]}" href="{U(url_p(p))}">{ic("pin")}{E(p)} <small>{abiertas_de(PROVS[p])}</small></a>' for i, p in enumerate(top_prov))
     stat = lambda i, k, v: f'<div class="stat"><span class="ico">{ic(i)}</span><span><span class="k">{k}</span><b class="v">{v}</b></span></div>'
