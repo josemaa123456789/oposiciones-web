@@ -411,3 +411,4 @@ details.tabla .scroll{margin-top:12px;max-height:360px;overflow:auto}
 .tl-alerta{display:flex;gap:10px;align-items:flex-start;margin:0 0 18px;padding:14px 16px;border-radius:12px;background:var(--rojoS);color:var(--ink);font-weight:600}
 .tl-alerta svg.i{flex:none;color:var(--rojo);margin-top:2px}
 a.tag{text-decoration:none}
+.faq details{border-top:1px solid var(--line,#e3e6ee);padding:14px 0}.faq details:last-of-type{border-bottom:1px solid var(--line,#e3e6ee)}.faq summary{cursor:pointer;font-weight:600}.faq details p{margin:10px 0 0;max-width:72ch}
