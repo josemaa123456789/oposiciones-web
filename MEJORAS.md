@@ -7,3 +7,17 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 - 16/12/2026: listados por sistema de acceso (`/sistema` y una página para oposición, concurso-oposición y concurso), enlazados desde el pie, la ficha de cada convocatoria, las estadísticas, la guía y `llms.txt`.
 - 17/12/2026 (captación diaria de Titus): títulos de convocatoria más cortos. Si pasan de 65 caracteres, se quita «| Oposiciones AAAA» y, si aún no caben, el puesto va delante («Técnico de gestión en Moaña (Pontevedra) · 1 plaza y 3 más»). Las páginas con título de más de 65 caracteres bajan de 9.220 a unas 2.800, casi todas las que necesitan la referencia del BOE para no repetirse. Corregido también «Oposiciones al Escala» → «a la Escala».
 - 21/12/2026 (captación diaria de Titus): `/nuevas-oposiciones`, las convocatorias de acceso publicadas en el BOE en los últimos 7 días (abiertas arriba, por cierre; las que tienen el plazo en las bases, abajo), con FAQ. Enlazada desde plazos abiertos, `llms.txt` y el sitemap.
+- 22/12/2026 (bloque 1 de AMPLIACION.md): seguimiento de cada convocatoria en el BOE, en una línea de tiempo dentro de la ficha (PR 5).
+
+## Pendientes
+
+### Seguimiento de convocatorias (bloque 1)
+
+- Comprobar tras la primera actualización diaria con la II.A (la siguiente tras publicar el PR 5) cuántos nombramientos y adjudicaciones se han enlazado, y revisar una muestra a mano.
+- Subir la cobertura con las «referencias anteriores» del XML de cada anuncio del BOE (`<analisis><referencias>`), que enlazan oficialmente una corrección con la norma que corrige. Hay que probarlo en `actualizar.yml`, porque desde las sesiones de Claude no se llega a boe.es.
+- Universidades que publican dos convocatorias el mismo día con el mismo título: hoy no se enlazan (ambiguas). Se podrían separar por el número de plaza si el título lo trae.
+- Indicar en los listados qué convocatorias tienen novedades recientes.
+
+### Pendiente de Jose
+
+- Aviso legal: titular, NIF y correo de contacto.

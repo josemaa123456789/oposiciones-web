@@ -177,7 +177,7 @@ def extraer(x):
     turno = 'libre y promoción interna' if libre and promo else 'promoción interna' if promo else 'libre' if libre else None
     gr, gr_origen = grupos(t)
     interno = bool(re.search(r'libre designaci|concurso (general |espec[ií]fico )?de (m[eé]ritos|traslados)|provisi[oó]n de puestos', (tit + ' ' + t[:600]).lower()))
-    return {'id': x['id'], 'fecha': x['fecha'], 'tipo': tipo_de(tit), 'titulo': tit, 'dep': x['dep'], 'ep': x.get('ep'),
+    return {'id': x['id'], 'fecha': x['fecha'], 'tipo': x['tipo'] if x.get('sec') == '2A' else tipo_de(tit), 'sec': x.get('sec', '2B'), 'titulo': tit, 'dep': x['dep'], 'ep': x.get('ep'),
             'org': org, 'mun': mun, 'prov': prov, 'plazas': pz, 'total': sum(p['n'] for p in pz) or None,
             'cat': categoria(base), 'sistema': sistema, 'turno': turno, 'plazo': plazo, 'interno': interno,
             'grupos': gr, 'grupo_origen': gr_origen,
