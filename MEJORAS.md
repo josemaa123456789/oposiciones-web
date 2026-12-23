@@ -14,7 +14,7 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 
 ### Seguimiento de convocatorias (bloque 1)
 
-- Comprobar tras la primera actualización diaria con la II.A (la siguiente tras publicar el PR 5) cuántos nombramientos y adjudicaciones se han enlazado, y revisar una muestra a mano.
+- Nombramientos (revisado el 23/12/2026): la II.A ya está rellena (2.364 nombramientos y 1.178 adjudicaciones). Se enlazan 623 adjudicaciones de concursos y libres designaciones, todas bien en la muestra revisada. Nombramientos: 0. Los de universidad no citan la convocatoria, y los de la Administración del Estado citan convocatorias de 2022 a 2025, anteriores a nuestros datos. Irán apareciendo a medida que los procesos convocados desde diciembre de 2025 lleguen al nombramiento. No enlazar «por cuerpo» sin cita: un nombramiento de 2026 suele ser de una convocatoria de años anteriores del mismo cuerpo.
 - Subir la cobertura con las «referencias anteriores» del XML de cada anuncio del BOE (`<analisis><referencias>`), que enlazan oficialmente una corrección con la norma que corrige. Hay que probarlo en `actualizar.yml`, porque desde las sesiones de Claude no se llega a boe.es.
 - Universidades que publican dos convocatorias el mismo día con el mismo título: hoy no se enlazan (ambiguas). Se podrían separar por el número de plaza si el título lo trae.
 - Indicar en los listados qué convocatorias tienen novedades recientes.
