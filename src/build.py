@@ -229,8 +229,11 @@ def descs_unicas(cs):
     return {c['id']: desc_conv(c, con_ref=vistos[desc_conv(c)] > 1) for c in cs}
 
 
+URL_FIJA = '2026-12-23'  # las convocatorias publicadas hasta ese día conservan su dirección aunque después se haya corregido el nombre del puesto
+
+
 def url_c(c):
-    lab, org = nombre(c)
+    lab, org = nombre(dict(c, plazas=c['plazas_antes']) if c.get('plazas_antes') and c['fecha'] <= URL_FIJA else c)
     return f"convocatoria/{c['id'].lower()}-{slug(lab + ' ' + (c['mun'] or org or ''))[:70].strip('-')}"
 
 

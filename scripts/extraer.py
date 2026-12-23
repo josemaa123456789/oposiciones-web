@@ -110,7 +110,14 @@ def organismo(titulo):
     return org, mun, prov
 
 
-def plazas(texto):
+# Frases hechas de las bases que dicen «una plaza de…» o «un puesto de…» sin ser lo que se convoca: «no podrá participar quien
+# ostente una plaza de igual categoría», «un puesto de origen», «un puesto de ordenador con lector de tarjetas»…
+NO_PUESTO = re.compile(r'(?:igual(?:es)?\b|id[eé]ntic[oa]s?\b|la nueva especialidad\b|los incluidos\b|las anunciadas\b|esta misma\b|dich[ao]s?\b|origen\b'
+                       r'|ordenador\b|cuerpos docentes universitarios (?:en (?:esta|otra)\b|\(funcionarios\) y no)|libre designaci[oó]n (?:ser[aá]|o que|gozar))', flags=re.I)
+
+
+def plazas(texto, limpio=True):
+    """Plazas que dice el anuncio. Con limpio=False no descarta las frases hechas (solo para conservar direcciones ya publicadas)."""
     out = []
     texto = genero(texto)
     m = re.search(r'(?:cubrir|proveer)\s+(\d{1,4}|un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+plazas?\s+(?:del?|en el|en la|de la)\s+((?:Cuerpo|Escala|categor[ií]a)[^,.;:]{3,120})', texto, flags=re.I)
@@ -121,7 +128,7 @@ def plazas(texto):
                          texto, flags=re.I):
         k = n_(m.group(1))
         den = m.group(3).strip(' –-')
-        if k and not re.match(r'(trabajo|acceso|promoci[oó]n|turno|nuevo ingreso|ingreso)\b', den, flags=re.I): out.append({'n': k, 'den': den})
+        if k and not re.match(r'(trabajo|acceso|promoci[oó]n|turno|nuevo ingreso|ingreso)\b', den, flags=re.I) and not (limpio and NO_PUESTO.match(den)): out.append({'n': k, 'den': den})
     return out[:30]
 
 
@@ -164,6 +171,7 @@ def extraer(x):
     tit = x['titulo']
     org, mun, prov = organismo(tit)
     pz = plazas(t) if t else []
+    pz0 = plazas(t, limpio=False) if t else []
     base = ' '.join(p['den'] for p in pz) + ' ' + tit + ' ' + (x.get('ep') or '')
     sistema = next((s for s, rx in SISTEMAS if re.search(rx, (t[:1500] + ' ' + tit).lower())), None)
     pl = re.search(r'plazo de presentaci[oó]n de (?:solicitudes|instancias)[^.]{0,80}?(\d{1,2}|\w+) d[ií]as (h[aá]biles|naturales)', t, flags=re.I)
@@ -178,7 +186,7 @@ def extraer(x):
     gr, gr_origen = grupos(t)
     interno = bool(re.search(r'libre designaci|concurso (general |espec[ií]fico )?de (m[eé]ritos|traslados)|provisi[oó]n de puestos', (tit + ' ' + t[:600]).lower()))
     return {'id': x['id'], 'fecha': x['fecha'], 'tipo': x['tipo'] if x.get('sec') == '2A' else tipo_de(tit), 'sec': x.get('sec', '2B'), 'titulo': tit, 'dep': x['dep'], 'ep': x.get('ep'),
-            'org': org, 'mun': mun, 'prov': prov, 'plazas': pz, 'total': sum(p['n'] for p in pz) or None,
+            'org': org, 'mun': mun, 'prov': prov, 'plazas': pz, 'plazas_antes': pz0 if pz0 != pz else None, 'total': sum(p['n'] for p in pz) or None,
             'cat': categoria(base), 'sistema': sistema, 'turno': turno, 'plazo': plazo, 'interno': interno,
             'grupos': gr, 'grupo_origen': gr_origen,
             'bases': {'boletin': bo.group(1), 'num': bo.group(2), 'fecha': bo.group(3)} if bo else None,
