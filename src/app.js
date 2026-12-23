@@ -94,6 +94,22 @@
     }));
   });
 
+  // Oferta de empleo público: filtra los cuerpos de todas las tablas y abre los grupos con resultados
+  const oq = document.getElementById('oepq'), on = document.getElementById('oepn');
+  if (oq && on) {
+    const plano = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const gr = [...document.querySelectorAll('details.oep')].map(d => ({ d, abierto: d.open, f: [...d.querySelectorAll('tbody tr')].map(tr => [tr, plano(tr.cells[0].firstChild.textContent)]) }));
+    oq.addEventListener('input', () => {
+      const ws = plano(oq.value.trim()).split(/\s+/).filter(Boolean); let n = 0;
+      gr.forEach(g => {
+        let k = 0;
+        g.f.forEach(([tr, t]) => { const ok = ws.every(w => t.includes(w)); tr.hidden = !ok; if (ok) k++; });
+        n += k; g.d.hidden = !k; g.d.open = ws.length ? k > 0 : g.abierto;
+      });
+      on.textContent = !ws.length ? '' : n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}` : 'Ningún cuerpo coincide. Prueba con otra palabra.';
+    });
+  }
+
   // Buscador
   const q = document.getElementById('q'), res = document.getElementById('res'), form = document.getElementById('buscar');
   if (q && res && form) {

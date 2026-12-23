@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 from extraer import extraer, slug, genero, CATEGORIAS  # noqa: E402
 from guias import GUIAS, FICHAS  # noqa: E402
 from seguimiento import enlazar, TIPOS as SEG_TIPOS  # noqa: E402
+import oferta as oep  # noqa: E402
 
 SITE = 'Plaza Abierta'
 DOMAIN = os.environ.get('SITE_URL', 'https://plazaabierta.com').rstrip('/')
@@ -123,6 +124,23 @@ SEG_DE = {y['id']: k for k, v in SEG.items() for y in v}
 INTERNO = [c for c in CONV if c['interno']]
 PROX = 2027  # página «Oposiciones 2027»: cierran su plazo en ese año o se publican en él. La URL es fija: no se borra al cambiar de año.
 PROX_PATH = f'oposiciones-{PROX}'
+
+# Oferta de empleo público del Estado (data/oep.json): qué convocatorias citan en su texto el real decreto que la aprueba
+OEP_PATH = {a: f'oferta-empleo-publico-{a}' for a in sorted(oep.OEP)}
+OEP_DE = {}  # convocatoria -> (año, clave del real decreto)
+for _a, _d in oep.OEP.items():
+    for _k, _n in _d['normas'].items():
+        _rx = oep.cita(_n['rd'])
+        for _c in CONV:
+            if _c['fecha'] >= _n['fecha'] and _rx.search(raw['items'][_c['id']].get('texto') or ''): OEP_DE.setdefault(_c['id'], (_a, _k))
+    # El subgrupo de cada cuerpo lo fija el real decreto: manda sobre el leído en el texto, que a veces es el que se exige para promocionar
+    _b = oep.filas(_d['general'])
+    oep.enlaza(_b, [c for c in CONV if OEP_DE.get(c['id']) == (_a, 'general')])
+    for _, _, _fs in _b:
+        for _f in _fs:
+            for _c in _f['convs']:
+                if _f['grupo']:
+                    _c['grupos'], _c['grupo_origen'] = [_f['grupo']], 'oferta'
 
 
 def abierta(c): return bool(c['plazo']) and c['plazo']['cierre'] >= HOY.isoformat()
@@ -391,7 +409,7 @@ def foot():
     li = lambda items: '<ul>' + ''.join(f'<li><a href="{U(h)}">{t}</a></li>' for h, t in items) + '</ul>'
     return (f'<footer><div class="w foot"><div>{LOGO()}<p>Cada mañana leemos el Boletín Oficial del Estado y ordenamos todas las convocatorias. '
             f'Comprueba siempre las bases oficiales antes de presentar tu solicitud.</p></div>'
-            f'<div><h3>Buscar oposiciones</h3>{li([("plazos-abiertos", "Plazos abiertos"), ("oposiciones", "Por categoría"), ("provincias", "Por provincia"), ("comunidades", "Por comunidad autónoma"), ("titulacion", "Por titulación"), ("sistema", "Por sistema de acceso"), ("funcionarios", "Para funcionarios")])}</div>'
+            f'<div><h3>Buscar oposiciones</h3>{li([("plazos-abiertos", "Plazos abiertos"), ("oposiciones", "Por categoría"), ("provincias", "Por provincia"), ("comunidades", "Por comunidad autónoma"), ("titulacion", "Por titulación"), ("sistema", "Por sistema de acceso"), ("funcionarios", "Para funcionarios")] + [(OEP_PATH[a], f"Oferta de empleo público {a}") for a in sorted(OEP_PATH)[-1:]])}</div>'
             f'<div><h3>Herramientas</h3>{li([("calendario", "Calendario de cierres"), ("guardadas", "Mis convocatorias guardadas"), ("alertas", "Alertas y RSS"), ("novedades", "Novedades de procesos"), ("estadisticas", "Estadísticas")])}</div>'
             f'<div><h3>La web</h3>{li([("guias", "Guías para opositar"), ("sobre-los-datos", "Sobre los datos"), ("aviso-legal", "Aviso legal"), ("privacidad", "Privacidad y cookies")])}</div></div>'
             f'<div class="w legal">© {HOY.year} {SITE}. Web independiente: no pertenece a ninguna administración. Fuente: Boletín Oficial del Estado.</div></footer>'
@@ -563,6 +581,9 @@ def pagina_conv(c):
         enl = ' · '.join(f'<a href="{U(url_t(x))}">{E(TIT[x][1].replace("Oposiciones ", ""))}</a>' for x in titus)
         nota = '<small class="sub">Deducido de la subescala: confírmalo en las bases.</small>' if c['grupo_origen'] == 'subescala' else ''
         facts.append(('cap', 'Grupo y titulación', f'{"Grupos" if len(c["grupos"]) > 1 else "Grupo"} {gtxt}: {enl}{nota}', True))
+    if c['id'] in OEP_DE:
+        oa, ok = OEP_DE[c['id']]
+        facts.append(('coins', 'Oferta de empleo público', f'<a href="{U(OEP_PATH[oa])}">Cita la oferta del Estado de {oa}</a> (Real Decreto {E(oep.OEP[oa]["normas"][ok]["rd"])})', True))
     facts.append((icono, 'Categoría', f'<a href="{U(url_k(c["cat"]))}">{E(CAT[c["cat"]])}</a>', False))
     if c['prov']: facts.append(('pin', 'Provincia', f'<a href="{U(url_p(c["prov"]))}">{E(c["prov"])}</a>', False))
     if c['prov'] in CCAA_DE: facts.append(('map', 'Comunidad autónoma', f'<a href="{U(url_ca(CCAA_DE[c["prov"]]))}">{E(CCAA_DE[c["prov"]])}</a>', False))
@@ -974,7 +995,7 @@ def paginas_extra(ab):
     write('estadisticas', head(f'Estadísticas del empleo público en el BOE | {SITE}', 'Cuántas oposiciones se convocan, de qué tipo y dónde, según los anuncios del BOE.', 'estadisticas')
           + '<main id="main">' + ph([('Inicio', U()), ('Estadísticas', None)], 'El empleo público en cifras',
                                     f'Lo que dicen los anuncios de oposiciones publicados en el BOE desde el {fecha(min(raw["dias"]))}.', 'turquesa', 'chart', kp)
-          + '<section class="w sec"><div class="panel">' + sec_h('Convocatorias publicadas cada semana', 'Anuncios de la sección II.B del BOE (acceso y provisión de puestos).')
+          + '<section class="w sec"><div class="panel">' + sec_h('Convocatorias publicadas cada semana', 'Anuncios de la sección II.B del BOE (acceso y provisión de puestos).', (U(OEP_PATH[max(OEP_PATH)]), f'Oferta de empleo público {max(OEP_PATH)}') if OEP_PATH else None)
           + f'<div class="vbars" role="img" aria-label="Convocatorias publicadas por semana">{vb}</div>'
           + '<details class="tabla"><summary>Ver los datos en una tabla</summary><div class="scroll"><table><thead><tr><th>Semana</th><th>Convocatorias</th></tr></thead>'
           + f'<tbody>{tabla_sem}</tbody></table></div></details></div></section>'
@@ -988,6 +1009,7 @@ def paginas_extra(ab):
           + '<section class="w sec"><p class="note">Las gráficas por categoría, comunidad, sistema, turno y grupo cuentan solo convocatorias de acceso (sin concursos entre funcionarios). '
           + 'Las plazas suman lo que dicen los anuncios: si un anuncio no indica el número, no cuenta.</p></section></main>' + foot())
     urls.append('estadisticas')
+    for a in OEP_PATH: urls.append(pagina_oep(a))
 
     # guardadas (solo en el navegador)
     write('guardadas', head(f'Mis convocatorias guardadas | {SITE}', 'Las convocatorias que has guardado en este navegador.', 'guardadas', noindex=True)
@@ -1016,6 +1038,68 @@ def paginas_extra(ab):
     return urls
 
 
+def pagina_oep(anio):
+    """Oferta de empleo público del Estado de un año: plazas por cuerpo (data/oep.json) y convocatorias que la citan. Devuelve la ruta."""
+    d, path = oep.OEP[anio], OEP_PATH[anio]
+    nor, bloques = d['normas'], oep.filas(d['general'])
+    convs = sorted([c for c in CONV if OEP_DE.get(c['id'], ('',))[0] == anio], key=lambda c: (not abierta(c), c['plazo']['cierre'] if abierta(c) else ''))
+    ab = [c for c in convs if abierta(c)]
+    cerr = sorted([c for c in convs if not abierta(c)], key=lambda c: c['fecha'], reverse=True)
+    oep.enlaza(bloques, sorted([c for c in convs if OEP_DE[c['id']][1] == 'general'], key=lambda c: c['fecha']))
+    suma = lambda fs, t: sum(f[t] for f in fs)
+    libre, interna = (sum(suma(fs, t) for _, _, fs in bloques) for t in ('libre', 'interna'))
+    fcs = [('Policía Nacional', 'policia'), ('Guardia Civil', 'guardia-civil')]
+    fc_libre = sum(f['total'] for _, k in fcs for f in d[k] if f['turno'] == 'libre')
+    boe = lambda k: f'<a href="{E(nor[k]["html"])}" rel="nofollow">Real Decreto {E(nor[k]["rd"])}</a>'
+    guion = '<span aria-label="ninguna">–</span>'
+    v = lambda x: num(x) if x else guion
+
+    def conv_li(c):
+        tu = oep.turno_de(c['titulo'])
+        return f'<a class="oep-c" href="{U(url_c(c))}">{ic("arrow")}Convocada el {corta(c["fecha"])} de {c["fecha"][:4]}{f" ({tu})" if tu else ""}{" · plazo abierto" if abierta(c) else ""}</a>'
+    tablas = ''
+    for i, (k, tt, fs) in enumerate(bloques):
+        filas = ''.join(f'<tr><td>{E(f["nombre"])}{"".join(conv_li(c) for c in f["convs"])}</td>' + (f'<td>{f["grupo"] or "Laboral"}</td>' if k == 'extra' else '')
+                        + f'<td class="n"><b>{v(f["libre"])}</b></td><td class="n">{v(f["disc"])}</td><td class="n">{v(f["interna"])}</td></tr>' for f in fs)
+        tablas += (f'<details class="tabla oep" id="{k}"{" open" if i == 0 else ""}><summary>{E(tt)} <small>{pl(suma(fs, "libre"), "plaza libre", "plazas libres")} · {num(suma(fs, "interna"))} de promoción interna</small></summary>'
+                   f'<div class="scroll" tabindex="0" role="region" aria-label="{E(tt)}"><table><thead><tr><th>Cuerpo, escala o colectivo</th>{"<th>Grupo</th>" if k == "extra" else ""}<th class="n">Libre</th><th class="n">Reserva discap.</th><th class="n">Prom. interna</th></tr></thead>'
+                   f'<tbody>{filas}</tbody></table></div></details>')
+    ambitos = [('Administración General del Estado', ('a1', 'a2', 'c1', 'c2', 'laboral')), ('Administración de Justicia', ('justicia',)), ('Sanidad: INGESA y Defensa', ('sanidad',)),
+               ('Entes públicos', ('entes',)), ('Oferta extraordinaria', ('extra',)), ('Habilitados nacionales', ('local',)), ('Secundaria', ('docentes',)), ('Consejo del Poder Judicial', ('cgpj',))]
+    por = {k: suma(fs, 'libre') for k, _, fs in bloques}
+    top = sorted([(f['nombre'], f['libre']) for k, _, fs in bloques if k not in ('laboral', 'sanidad', 'entes', 'extra') for f in fs], key=lambda x: -x[1])[:12]
+    fc_tab = ''
+    for tt, k in fcs:
+        for f in d[k]:
+            res = [f'{num(f["militares"])} para militares de tropa y marinería' if f.get('militares') else '', f'{num(f["colegio"])} para el Colegio de Guardias Jóvenes' if f.get('colegio') else '']
+            fc_tab += f'<tr><td>{tt} · {E(f["nombre"])}</td><td>{"Libre" if f["turno"] == "libre" else "Promoción interna"}</td><td class="n"><b>{num(f["total"])}</b></td><td>{" y ".join(r for r in res if r) or guion}</td></tr>'
+    kp = (f'<dl class="kpis"><div><dt>Turno libre</dt><dd>{num(libre)}</dd></div><div><dt>Promoción interna</dt><dd>{num(interna)}</dd></div>'
+          f'<div><dt>Policía y Guardia Civil, libre</dt><dd>{num(fc_libre)}</dd></div></dl>')
+    may = max(((f['nombre'], f['libre']) for k, _, fs in bloques if k in ('a1', 'a2', 'c1', 'c2') for f in fs), key=lambda x: x[1])
+    qs = [(f'¿Cuántas plazas tiene la oferta de empleo público de {anio}?', f'El {boe("general")} aprueba {num(libre)} plazas de turno libre y {num(interna)} de promoción interna: es la suma de sus anexos. Aparte, otros dos reales decretos autorizan {num(fc_libre)} plazas de ingreso libre en la Policía Nacional y la Guardia Civil. El cuerpo de la Administración General del Estado con más plazas libres es el «{E(may[0])}», con {num(may[1])}.'),
+          ('¿Aparecer en la oferta significa que ya puedo presentarme?', 'No. La oferta solo autoriza las plazas. Para presentar la solicitud hay que esperar a la convocatoria de cada cuerpo, que se publica en el BOE con sus bases y su plazo.'),
+          ('¿Cuándo se publican las convocatorias?', f'El artículo 3 del real decreto dice que deben publicarse en el mismo año natural que la oferta, es decir, en {anio}, y ejecutarse en un máximo de dos años desde su publicación, con la fase de oposición en un año, salvo causa motivada.'),
+          ('¿Qué pasa con las plazas que quedan sin cubrir?', 'Pueden volver a convocarse mientras no pasen más de tres años desde la publicación de la oferta que las autorizó (artículo 2 del real decreto).'),
+          ('¿Cuántas plazas se reservan para personas con discapacidad?', 'El real decreto reserva un 10 % de las plazas: un 2 % para personas con discapacidad intelectual y el resto para cualquier otro tipo de discapacidad. La reserva de cada cuerpo está en la tabla. Más detalle en <a href="' + U(url_g('cupo-de-discapacidad')) + '">la guía del cupo de discapacidad</a>.'),
+          ('¿Están aquí las plazas de comunidades autónomas y ayuntamientos?', 'No. Cada administración aprueba su propia oferta y la publica en su boletín. Aquí solo está la del Estado; de las demás recogemos las <a href="' + U('provincias') + '">convocatorias que salen en el BOE</a>.')]
+    titulo = f'Oferta de empleo público {anio}: plazas por cuerpo'
+    LASTMOD[path] = max([n['fecha'] for n in nor.values()] + [c['fecha'] for c in convs])
+    write(path, head(f'{titulo} | {SITE}', ajusta_desc(f'Oferta de empleo público {anio} del Estado: {num(libre)} plazas libres y {num(interna)} de promoción interna, cuerpo a cuerpo.', ('Con las convocatorias ya publicadas en el BOE.', 'Datos del BOE.')), path)
+          + '<main id="main">' + ph([('Inicio', U()), ('Estadísticas', U('estadisticas')), (f'Oferta de empleo público {anio}', None)], f'Oferta de empleo público {anio} del Estado',
+                                    f'Las plazas que el Gobierno ha autorizado para {anio}, cuerpo a cuerpo, y las convocatorias que ya han salido en el BOE.', 'verde', 'coins', kp)
+          + f'<section class="w sec t-verde"><div class="callout"><span class="ico">{ic("info")}</span><div><h2>Qué tienes que saber</h2><p>La oferta autoriza plazas; no abre ningún plazo de solicitud. Las cifras salen de los anexos del {boe("general")}, publicado el {fecha(nor["general"]["fecha"])}, y del {boe("policia")} (Policía Nacional) y el {boe("guardia-civil")} (Guardia Civil).</p></div></div></section>'
+          + f'<section class="w sec two"><div class="panel"><h2>{ic("landmark")}Turno libre por ámbito</h2>{hbars([(E(tt), sum(por.get(k, 0) for k in ks), None) for tt, ks in ambitos if sum(por.get(k, 0) for k in ks)], libre)}</div>'
+          + f'<div class="panel oep-top"><h2>{ic("users")}Cuerpos con más plazas libres</h2>{hbars([(E(a), b, None) for a, b in top])}<p class="note">No incluye los colectivos que el BOE agrupa sin separar por categorías, como el personal laboral o el sanitario.</p></div></section>'
+          + f'<section class="w sec" id="cuerpos">{sec_h("Plazas de cada cuerpo", "Pulsa un grupo para verlo o busca por nombre.")}'
+          + f'<div class="oep-q"><label for="oepq">Buscar un cuerpo o escala</label><input id="oepq" type="search" placeholder="Por ejemplo: auxiliar, hacienda, informática" autocomplete="off"><p class="note" id="oepn" role="status"></p></div>{tablas}'
+          + '<p class="note">Las plazas reservadas a personas con discapacidad están incluidas en las de turno libre. Los nombres son los del real decreto, con las abreviaturas desarrolladas. Debajo de un cuerpo aparece su convocatoria cuando el título lo nombra y el texto cita este real decreto. Si no aparece ninguna, puede que se haya convocado junto con otros cuerpos: mira la lista de abajo.</p></section>'
+          + f'<section class="w sec">{sec_h("Policía Nacional y Guardia Civil", "Tienen sus propios reales decretos y no se suman a las cifras de arriba.")}<div class="scroll" tabindex="0" role="region" aria-label="Policía Nacional y Guardia Civil"><table><thead><tr><th>Escala</th><th>Turno</th><th class="n">Plazas</th><th>Reservas incluidas</th></tr></thead><tbody>{fc_tab}</tbody></table></div></section>{ad("1000000002")}'
+          + f'<section class="w sec">{sec_h(f"Convocatorias que citan esta oferta <span class=badge>{num(len(convs))}</span>", "Su texto en el BOE cita uno de los tres reales decretos. Algunas suman plazas de ofertas de otros años.")}'
+          + (f'<h3>Con plazo abierto ({num(len(ab))})</h3>{lista(ab)}' if ab else '') + (f'<h3>Con el plazo cerrado o en las bases ({num(len(cerr))})</h3>{lista(cerr)}' if cerr else '') + '</section>'
+          + faq_html(qs) + '</main>' + foot())
+    return path
+
+
 def llms_txt(ab):
     A = lambda path: DOMAIN + '/' + path
     cats = sorted(CATS, key=lambda k: (k == 'otras', -len(CATS[k])))
@@ -1037,6 +1121,7 @@ def llms_txt(ab):
          f'- [Por categoría]({A("oposiciones")})', f'- [Por provincia]({A("provincias")})', f'- [Por comunidad autónoma]({A("comunidades")})',
          f'- [Por titulación]({A("titulacion")})', f'- [Por sistema de acceso]({A("sistema")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
          f'- [Novedades de procesos: admitidos, aprobados, tribunales]({A("novedades")})', f'- [Estadísticas]({A("estadisticas")})',
+         *[f'- [Oferta de empleo público del Estado {a}]({A(p)}): plazas aprobadas por real decreto, cuerpo a cuerpo, y convocatorias que la citan' for a, p in OEP_PATH.items()],
          f'- [Alertas y RSS]({A("alertas")}): feed general en {A("rss.xml")}', '', '## Categorías', '']
     L += [f'- [Oposiciones de {CAT[k]}]({A(url_k(k))})' if k != 'otras' else f'- [Otras oposiciones]({A(url_k(k))})' for k in cats]
     L += ['', '## Comunidades autónomas', '']
