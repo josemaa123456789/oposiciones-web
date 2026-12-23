@@ -17,7 +17,8 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 
 - Añadir 2025 en `NORMAS` de `scripts/oep.py`: RD 651/2025 (BOE-A-2025-14783), RD 341/2025 (Guardia Civil, BOE-A-2025-7786) y RD 342/2025 (Policía, BOE-A-2025-7787). Antes hay que aplicar la corrección de errores BOE-A-2025-16052, que cambia celdas y totales de «Entes públicos».
 - 2024: el RD 656/2024 tiene una sentencia del Tribunal Supremo que estima un recurso contra él (BOE-A-2025-5829). Leerla antes de publicar sus cifras.
-- El 23/12/2026 sí se llegaba a boe.es desde la sesión de Claude.
+- Los datos de 2026 se leyeron de boe.es el 23/12/2026. Desde los hilos del proyecto no se llega a boe.es, así que para 2025 hay que ejecutar `scripts/oep.py` en un entorno que lo permita.
+- Contraste de 2026: 20.856 libres + 6.376 de promoción interna = 27.232, el total de la nota de prensa de La Moncloa.
 
 ### Seguimiento de convocatorias (bloque 1)
 
