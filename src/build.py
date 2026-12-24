@@ -278,12 +278,12 @@ TIT_PESTANA = {  # título de pestaña: con el grupo, que es como también se bu
     'fp-superior': 'Oposiciones con FP superior {}: plazas del grupo B',
     'universidad': 'Oposiciones con carrera {}: plazas A1 y A2',
 }
-TIT_FAQ = {  # (cómo se nombra el grupo, cómo sigue «oposiciones…») en las preguntas frecuentes
-    'sin-titulacion': ('agrupaciones profesionales (antiguo grupo E)', 'sin titulación'),
-    'eso': ('el grupo C2', 'con la ESO'),
-    'bachillerato': ('el grupo C1', 'con Bachillerato o FP de grado medio'),
-    'fp-superior': ('el grupo B', 'con FP de grado superior'),
-    'universidad': ('los grupos A1 y A2', 'con un título universitario'),
+TIT_FAQ = {  # (cómo se nombra el grupo, con su preposición, cómo sigue «oposiciones…») en las preguntas frecuentes
+    'sin-titulacion': ('de agrupaciones profesionales (antiguo grupo E)', 'sin titulación'),
+    'eso': ('del grupo C2', 'con la ESO'),
+    'bachillerato': ('del grupo C1', 'con Bachillerato o FP de grado medio'),
+    'fp-superior': ('del grupo B', 'con FP de grado superior'),
+    'universidad': ('de los grupos A1 y A2', 'con un título universitario'),
 }
 url_s = lambda s: f'sistema/{s}'
 # (slug, valor de c['sistema'], título, cómo se decide, tono, icono). Art. 61 del TREBEP: los mismos textos que la guía
@@ -685,38 +685,47 @@ def faq_html(qs):
             + f'</section><script type="application/ld+json">{ld}</script>')
 
 
+def abiertas_n(cs): return sum(1 for c in cs if abierta(c))
+
+
+def solo_tit(sl):
+    """Convocatorias en las que todos los puestos son de esa titulación: las que mezclan grupos no sirven de ejemplo."""
+    return [c for c in TITS.get(sl, []) if {TIT_DE[g] for g in c['grupos']} == {sl}]
+
+
 def cats_tit(sl):
     """Categorías con más convocatorias en el último año de una titulación: [(categoría, convocatorias)]."""
-    return collections.Counter(c['cat'] for c in TITS.get(sl, []) if c['cat'] != 'otras' and c['fecha'] >= ANIO).most_common(8)
+    return collections.Counter(c['cat'] for c in solo_tit(sl) if c['cat'] != 'otras' and c['fecha'] >= ANIO).most_common(8)
 
 
 def faq_tit(sl):
     """FAQ de una titulación, solo con cifras de las convocatorias del BOE en las que consta (o se deduce) el grupo."""
     grupo, con = TIT_FAQ[sl]
-    cs = TITS.get(sl, [])
+    cs = solo_tit(sl)
     ab = sorted([c for c in cs if abierta(c)], key=lambda c: c['plazo']['cierre'])
     hoy = fecha(HOY.isoformat())
     qs = []
-    if ab:
+    todas = abiertas_n(TITS.get(sl, []))
+    if todas:
         pl_ab = sum(c['total'] or 0 for c in ab)
-        lab, org = nombre(ab[0])
-        qs.append((f'¿Cuántas oposiciones {con} hay abiertas ahora?',
-                   f'A {hoy} hay {pl(len(ab), "convocatoria", "convocatorias")} de {grupo} con el plazo abierto según el BOE'
-                   + (f', con al menos {pl(pl_ab, "plaza", "plazas")} anunciadas' if pl_ab else '')
-                   + f'. La primera en cerrar es «{E(lab)}»' + ('' if org.split(' (')[0] in lab else f' ({E(org)})') + f', con cierre estimado el {fecha(ab[0]["plazo"]["cierre"])}: confirma siempre la fecha en las bases. '
-                   + 'Puede haber más, porque muchos anuncios no dicen el grupo.'))
+        prox = sum(1 for c in ab if dias(c) <= 7)
+        txt = f'A {hoy} hay {pl(todas, "convocatoria", "convocatorias")} con el plazo abierto en el BOE que incluyen puestos {grupo}'
+        if ab:
+            txt += f'. En {num(len(ab))} de ellas todos los puestos son {grupo}' if len(ab) < todas else ''
+            txt += (f', con al menos {pl(pl_ab, "plaza", "plazas")} anunciadas' if pl_ab else '') + (f', y {num(prox)} {"cierra" if prox == 1 else "cierran"} en los próximos 7 días' if prox else '')
+        qs.append((f'¿Cuántas oposiciones {con} hay abiertas ahora?', txt + '. Puede haber más, porque muchos anuncios no dicen el grupo: confirma siempre el título y la fecha en las bases.'))
     else:
-        qs.append((f'¿Hay oposiciones {con} abiertas ahora?', f'A {hoy} no consta ninguna convocatoria de {grupo} con el plazo abierto en el BOE. Muchos anuncios no dicen el grupo: revisa también las listas por tipo de plaza.'))
+        qs.append((f'¿Hay oposiciones {con} abiertas ahora?', f'A {hoy} no consta ninguna convocatoria con puestos {grupo} y el plazo abierto en el BOE. Muchos anuncios no dicen el grupo: revisa también las listas por tipo de plaza.'))
     top = cats_tit(sl)
     if len(top) >= 3:
         qs.append((f'¿A qué oposiciones me puedo presentar {con}?',
-                   f'Lo que más se ha convocado en el último año en el BOE para {grupo} es '
+                   f'Lo que más se ha convocado en el último año en el BOE, contando solo las convocatorias en las que todos los puestos son {grupo}, es '
                    + ', '.join(f'<a href="{U(url_k(k))}">{E(CAT[k].lower())}</a> ({num(n)})' for k, n in top[:5])
-                   + '. Además del título hay que cumplir los <a href="' + U(url_g('requisitos-generales')) + '">requisitos generales</a> y los que pidan las bases.'))
+                   + '. Hay que cumplir también los <a href="' + U(url_g('requisitos-generales')) + '">requisitos generales</a> y los que pidan las bases.'))
     provs = collections.Counter(c['prov'] for c in cs if c['prov'] and c['fecha'] >= ANIO).most_common(5)
     if len(provs) >= 3:
         qs.append((f'¿Dónde se convocan más oposiciones {con}?',
-                   'En el último año, las provincias con más convocatorias en esta lista son ' + ', '.join(f'{E(p)} ({num(n)})' for p, n in provs) + '.'))
+                   f'En el último año, las provincias con más convocatorias solo {grupo} son ' + ', '.join(f'{E(p)} ({num(n)})' for p, n in provs) + '.'))
     return faq_html(qs)
 
 
@@ -930,7 +939,7 @@ def paginas_extra(ab):
     for sl, tt, expl, grs, tn, icn in TITULACIONES:
         cs = TITS.get(sl, [])
         top_t = [(CAT[k], U(url_k(k)), f'<span class="n">{num(n)}</span> en el último año', *tono(k)) for k, n in cats_tit(sl)]
-        ext_t = f'<section class="w sec">{sec_h("Qué plazas se convocan más", "Tipos de plaza con más convocatorias en el BOE en el último año para esta titulación. Cada enlace lleva a todas las de ese tipo.")}{tiles(top_t)}</section>' if len(top_t) >= 3 else ''
+        ext_t = f'<section class="w sec">{sec_h("Qué plazas se convocan más", "Tipos de plaza con más convocatorias en el BOE en el último año solo para esta titulación. Cada enlace lleva a todas las de ese tipo.")}{tiles(top_t)}</section>' if len(top_t) >= 3 else ''
         write(url_t(sl), pagina_listado(url_t(sl), tt, E(expl), cs, [('Inicio', U()), ('Titulación', U('titulacion')), (tt, None)], None,
                                         ficha=E(expl) + ' ' + nota_t, icono=icn, con_filtros=True, tono_ph=tn, extra=ext_t + faq_tit(sl),
                                         titulo=TIT_PESTANA[sl].format(HOY.year)))
