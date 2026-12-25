@@ -693,6 +693,38 @@ def faq_cat(k, kps):
     return faq_html(qs)
 
 
+def faq_kca(k, ca, cs, provs):
+    """FAQ de una categoría en una comunidad, solo con cifras de las convocatorias del BOE que tiene la web. provs: provincias, de más a menos convocatorias."""
+    nom = CAT[k].lower()
+    en = 'en ' + {'País Vasco': 'el ', 'Comunitat Valenciana': 'la '}.get(ca, '') + ca
+    ult = [c for c in cs if c['fecha'] >= ANIO]
+    ab = sorted([c for c in cs if abierta(c)], key=lambda c: c['plazo']['cierre'])
+    hoy, qs = fecha(HOY.isoformat()), []
+    if ab:
+        prox = ab[0]; lab, org = nombre(prox)
+        qs.append((f'¿Cuántas oposiciones de {nom} hay abiertas {en}?',
+                   f'A {hoy} hay {pl(len(ab), "convocatoria", "convocatorias")} de {E(nom)} {E(en)} con el plazo abierto según el BOE. ' + ('Es' if len(ab) == 1 else 'La primera en cerrar es') + f' «{E(lab)}»'
+                   + ('' if org.split(' (')[0] in lab else f' ({E(org)})') + f', con cierre estimado el {fecha(prox["plazo"]["cierre"])}: confirma siempre la fecha en las bases.'))
+    else:
+        qs.append((f'¿Hay oposiciones de {nom} abiertas {en}?',
+                   f'A {hoy} no hay ninguna convocatoria de {E(nom)} {E(en)} con el plazo abierto en el BOE. En el último año se han publicado {num(len(ult))}: arriba tienes las más recientes.'))
+    por_p = collections.Counter(c['prov'] for c in ult)
+    top = sorted([p for p in provs if por_p[p]], key=lambda p: (-por_p[p], p))[:3]
+    if len(top) >= 2:
+        def enl(p):
+            u = url_kp(k, p) if (k, p) in KP and not pobre(KP[(k, p)]) else url_p(p)
+            return f'<a href="{U(u)}">{E(p)}</a> ({num(por_p[p])})'
+        qs.append((f'¿En qué provincias hay más convocatorias de {nom} {en}?', 'En el último año, según el BOE: ' + ', '.join(enl(p) for p in top) + '.'))
+    sis = collections.Counter(c['sistema'] for c in ult if c['sistema'] in SIS_SLUG)
+    if sum(sis.values()) >= 3:
+        qs.append((f'¿Las plazas de {nom} {en} son por oposición o por concurso-oposición?',
+                   f'De las {num(sum(sis.values()))} convocatorias del último año en las que el anuncio del BOE lo dice: '
+                   + ', '.join(f'{num(n)} por <a href="{U(url_s(SIS_SLUG[v]))}">{E(v.lower())}</a>' for v, n in sis.most_common()) + '. El sistema exacto y las pruebas están en las bases de cada convocatoria.'))
+    qs.append(('¿Dónde se publican las bases de estas convocatorias?',
+               'El anuncio del BOE abre el plazo, pero las bases completas suelen estar en el boletín de la provincia o de la comunidad, que el propio anuncio cita. Cada ficha enlaza a su anuncio en el BOE.'))
+    return faq_html(qs)
+
+
 # ---------------- ampliaciones: .ics, RSS, comunidades, titulación, categoría x provincia, calendario, estadísticas
 def ics_bytes(c):
     lab, org = nombre(c)
@@ -871,7 +903,7 @@ def paginas_extra(ab):
         extra = f'<section class="w sec">{sec_h("Por provincia", "Convocatorias de " + E(CAT[k].lower()) + " en cada provincia de " + E(ca) + ".")}<div class="chips">{chips}</div></section>'
         write(url_kca(k, ca), pagina_listado(url_kca(k, ca), f'Oposiciones de {CAT[k]} en {ca}',
                                              f'Convocatorias de {E(CAT[k].lower())} en ayuntamientos y organismos de {E(ca)} publicadas en el BOE.', cs,
-                                             [('Inicio', U()), (CAT[k], U(url_k(k))), (ca, None)], None, FICHAS.get(k, ''), k=k, extra=extra))
+                                             [('Inicio', U()), (CAT[k], U(url_k(k))), (ca, None)], None, FICHAS.get(k, ''), k=k, extra=extra + faq_kca(k, ca, cs, provs)))
         urls.append(url_kca(k, ca))
 
     # titulación
