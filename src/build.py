@@ -785,6 +785,52 @@ def faq_zona(zona, cs, rss=None, art='', kk_url=None, muns=(), provs=()):
     return faq_html(qs)
 
 
+def faq_mun(m, p, cs):
+    """FAQ de un ayuntamiento, solo con cifras de sus convocatorias del BOE del último año."""
+    ayto = f'Ayuntamiento de {m}'
+    ult = [c for c in cs if c['fecha'] >= ANIO]
+    ab = sorted([c for c in cs if abierta(c)], key=lambda c: c['plazo']['cierre'])
+    hoy, qs = fecha(HOY.isoformat()), []
+    if ab:
+        qs.append((f'¿Hay oposiciones abiertas en el {ayto}?',
+                   f'Sí. A {hoy} hay {pl(len(ab), "convocatoria", "convocatorias")} con el plazo abierto según el BOE. ' + ('Es' if len(ab) == 1 else 'La primera en cerrar es')
+                   + f' «{E(nombre(ab[0])[0])}», con cierre estimado el {fecha(ab[0]["plazo"]["cierre"])}: confirma siempre la fecha en las bases.'))
+    elif sin := [c for c in ult if not c['plazo'] and (HOY - dt.date.fromisoformat(c['fecha'])).days <= 45]:
+        rec = max(sin, key=lambda c: c['fecha'])
+        qs.append((f'¿Hay oposiciones abiertas en el {ayto}?',
+                   f'Puede que sí: el BOE del {fecha(rec["fecha"])} publicó «{E(nombre(rec)[0])}», pero el anuncio no permite calcular la fecha de cierre. Consulta el plazo en las bases.'))
+    else:
+        ulti = max(ult, key=lambda c: c['fecha'])
+        qs.append((f'¿Hay oposiciones abiertas en el {ayto}?',
+                   f'A {hoy} no hay ninguna con el plazo abierto en el BOE. La última convocatoria publicada es «{E(nombre(ulti)[0])}», del {fecha(ulti["fecha"])}.'))
+    con = [c for c in ult if c['total']]
+    por_k = collections.Counter(c['cat'] for c in ult if c['cat'] != 'otras').most_common(3)
+    txt = f'En el último año el BOE ha publicado {num(len(ult))} convocatorias del {E(ayto)}'
+    if con:
+        txt += f'; {"todas indican" if len(con) == len(ult) else num(len(con)) + (" indica" if len(con) == 1 else " indican")} el número de plazas, que suman {num(sum(c["total"] for c in con))}'
+    txt += '.'
+    if por_k:
+        def enl(k):
+            u = url_kp(k, p) if (k, p) in KP and not pobre(KP[(k, p)]) else None
+            return (f'<a href="{U(u)}">{E(CAT[k].lower())}</a>' if u else E(CAT[k].lower()))
+        txt += ' Por tipo: ' + ', '.join(f'{enl(k)} ({num(n)})' for k, n in por_k) + '.'
+    qs.append((f'¿Cuántas plazas convoca el {ayto}?', txt))
+    qs.append((f'¿Dónde están las bases de las oposiciones del {ayto}?',
+               f'El anuncio del BOE cita el boletín en el que se publican las bases completas. Cada ficha de esta página enlaza a su anuncio. Las bolsas de empleo municipales no suelen salir en el BOE: consulta también la web y la sede electrónica del ayuntamiento.'))
+    return faq_html(qs)
+
+
+def cerca_mun(m, p):
+    """Otros ayuntamientos de la provincia con el plazo abierto hoy (hasta 12, del que cierra antes al que cierra después)."""
+    xs = []
+    for (m2, p2), cs2 in MUNS.items():
+        ab = [c for c in cs2 if abierta(c)]
+        if p2 == p and m2 != m and ab: xs.append((min(c['plazo']['cierre'] for c in ab), m2, len(ab)))
+    if not xs: return ''
+    chips = ''.join(f'<a class="chip" href="{U(url_m(m2, p))}">{ic("landmark")}{E(m2)} <small>{n}</small></a>' for _, m2, n in sorted(xs)[:12])
+    return f'<section class="w sec">{sec_h(f"Otros ayuntamientos de {p} con plazo abierto", "Convocatorias a las que puedes presentarte hoy, primero las que cierran antes.", (U(url_p(p)), "Ver toda la provincia"))}<div class="chips">{chips}</div></section>'
+
+
 def faq_kca(k, ca, cs, provs):
     """FAQ de una categoría en una comunidad, solo con cifras de las convocatorias del BOE que tiene la web. provs: provincias, de más a menos convocatorias."""
     nom = CAT[k].lower()
@@ -1233,6 +1279,7 @@ if __name__ == '__main__':
         h1 = f'Oposiciones Ayuntamiento de {m}' + (f' ({p})' if m in MUN_DUP else '')
         write(url_m(m, p), pagina_listado(url_m(m, p), h1, f'Convocatorias del Ayuntamiento de {E(m)} ({E(p)}) publicadas en el BOE.', cs,
                                           [('Inicio', U()), ('Provincias', U('provincias')), (p, U(url_p(p))), (m, None)], None,
+                                          extra='' if np else cerca_mun(m, p) + (faq_mun(m, p, cs) if recientes(cs) >= 3 else ''),
                                           icono='landmark', con_filtros=True, tono_ph='turquesa', noindex=np))
         if not np: urls.append(url_m(m, p))
     provs = sorted(PROVS)
