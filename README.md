@@ -10,6 +10,7 @@ Web que lee cada día la sección II.B («Oposiciones y concursos») del BOE y p
 |---|---|
 | `scripts/descargar.py` | BOE (datos abiertos, sin clave) → `data/boe_2b.json.gz` |
 | `scripts/seguimiento.py` | Enlaza los anuncios posteriores (admitidos, examen, tribunal, aprobados, correcciones, anulaciones, nombramientos) con su convocatoria; `python3 scripts/seguimiento.py` da la cobertura |
+| `scripts/oep.py` | Oferta de empleo público del Estado: reales decretos del BOE → `data/oep.json`. Se ejecuta a mano, una vez al año; `src/oferta.py` la prepara para la web |
 | `scripts/extraer.py` | Texto de cada anuncio → organismo, municipio, provincia, plazas, categoría, sistema, turno, plazo y bases |
 | `src/build.py` | Genera la web estática en `dist/` (no versionado) |
 | `src/guias.py` | Guías y fichas por categoría |
@@ -41,6 +42,7 @@ python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 - **Títulos y descripciones:** «Oposiciones Ayuntamiento de X 2026», «Oposiciones de <categoría> en <provincia> 2026»…, con el año de `HOY`; las descripciones (120-155 caracteres) llevan las cifras de la página.
 - **`/llms.txt`:** qué es la web, de dónde salen los datos y las secciones principales con su URL.
 - **Grupo de la plaza:** `extraer.py` lo lee del anuncio o lo deduce de la subescala cuando la ley fija la equivalencia (marcado como deducido en la ficha). Lo que no se lee se deja vacío.
+- **Oferta de empleo público** (`/oferta-empleo-publico-2026`): plazas por cuerpo según el real decreto anual. Una convocatoria se enlaza solo si su texto cita el real decreto y su título nombra ese cuerpo; entonces su ficha toma también el subgrupo del real decreto.
 - **Calendario de cierres** (`/calendario`) y **estadísticas** (`/estadisticas`).
 - **Por sistema de acceso** (`/sistema`, `/sistema/oposicion`, `/sistema/concurso-oposicion`, `/sistema/concurso`): solo convocatorias de acceso cuyo anuncio nombra el sistema (`SISTEMAS_ACC` en `src/build.py`). Los textos repiten lo que dice la guía sobre el artículo 61 del TREBEP; el listado de «concurso» mezcla tipos muy distintos (profesorado universitario, jefaturas) y por eso no promete nada sobre cómo se valora. Enlazan aquí el pie, la ficha de cada convocatoria, las estadísticas, la guía y `llms.txt`.
 - **Guardadas** (`/guardadas`): estrella en cada convocatoria; se guarda en `localStorage` del visitante, sin cuentas ni datos enviados.
