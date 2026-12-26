@@ -9,6 +9,9 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 - 21/12/2026 (captación diaria de Titus): `/nuevas-oposiciones`, las convocatorias de acceso publicadas en el BOE en los últimos 7 días (abiertas arriba, por cierre; las que tienen el plazo en las bases, abajo), con FAQ. Enlazada desde plazos abiertos, `llms.txt` y el sitemap.
 - 22/12/2026 (bloque 1 de AMPLIACION.md): seguimiento de cada convocatoria en el BOE, en una línea de tiempo dentro de la ficha (PR 5).
 - 22/12/2026 (captación diaria de Titus): `/oposiciones-2027`, las convocatorias cuyo plazo termina en 2027 o que se publican ese año, con barras por tipo de plaza y FAQ. Solo lo ya publicado en el BOE, sin previsiones. Enlazada desde la portada, plazos abiertos y `llms.txt`. La URL es fija (`PROX` en `src/build.py`): a finales de 2027, añadir la de 2028 sin borrar esta.
+- 23/12/2026 (captación diaria de Titus): preguntas frecuentes en las páginas de provincia y en las de comunidad con varias provincias (`faq_zona` en `src/build.py`), con cifras del día sacadas del BOE: abiertas y la que cierra antes, tipos de plaza, ayuntamientos o provincias que más convocan, qué no sale en el BOE y RSS. Visibles y con `FAQPage`.
+- 25/12/2026 (captación diaria de Titus): preguntas frecuentes con `FAQPage` en las 155 páginas de tipo de plaza y comunidad («Oposiciones de Policía Local en Andalucía»): abiertas hoy, provincias con más convocatorias, sistema de acceso y dónde están las bases. Solo cifras del BOE, se regeneran cada día (`faq_kca`).
+- 26/12/2026 (captación diaria de Titus): páginas de ayuntamiento enlazadas entre sí («Otros ayuntamientos de la provincia con plazo abierto», `cerca_mun`) y, en los que tienen 3 o más convocatorias en el último año, preguntas frecuentes con `FAQPage` (`faq_mun`): si hay plazo abierto, plazas y tipos del último año y dónde están las bases. Solo cifras del BOE.
 
 ## Pendientes
 
