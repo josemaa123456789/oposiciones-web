@@ -123,6 +123,11 @@ SEG_DE = {y['id']: k for k, v in SEG.items() for y in v}
 INTERNO = [c for c in CONV if c['interno']]
 PROX = 2027  # página «Oposiciones 2027»: cierran su plazo en ese año o se publican en él. La URL es fija: no se borra al cambiar de año.
 PROX_PATH = f'oposiciones-{PROX}'
+# Fichas ya publicadas cuyo nombre cambió al corregir la lectura de las plazas (27/12/2026): conservan su dirección.
+URLS_FIJAS = json.load(open(os.path.join(ROOT, 'data', 'urls_fijas.json')))
+# Las dos cuya dirección llevaba una cifra equivocada («704 plazas») cambian de dirección, con redirección 301 (dist/_redirects).
+URLS_VIEJAS = {'BOE-A-2026-15055': 'convocatoria/boe-a-2026-15055-704-plazas-de-alumnos-de-la-escuela-nacional-de-policia-de-la-division',
+               'BOE-A-2026-17429': 'convocatoria/boe-a-2026-17429-676-plazas-de-las-especialidades-relacionadas-en-los-apartados-1-y-5-d'}
 
 
 def abierta(c): return bool(c['plazo']) and c['plazo']['cierre'] >= HOY.isoformat()
@@ -151,7 +156,17 @@ def nombre(c):
     org = c['org'] or titulo_es(c['dep'] or '')
     if c['plazas']:
         p = c['plazas'][0]; den = p['den'][0].upper() + p['den'][1:]
-        lab = f"{p['n']} {'plaza' if p['n'] == 1 else 'plazas'} de {den}"
+        if p.get('turno'):  # convocatorias del Estado: plazas por turno
+            art = 'del' if den.startswith('Cuerpo') else 'de la' if den.startswith('Escala') else 'de'
+            lab = f"{pl(p['n'], 'plaza', 'plazas')} {art} {den}"
+            cuerpos = {q['den'] for q in c['plazas']}
+            if len(cuerpos) > 1: lab += f' y {pl(len(cuerpos) - 1, "cuerpo más", "cuerpos más")}'
+            elif len(c['plazas']) > 1: lab += f" y {num(c['plazas'][1]['n'])} {'de promoción interna' if c['plazas'][1]['turno'] == 'interna' else 'de acceso libre'}"
+            elif p['turno'] == 'interna': lab += ' (promoción interna)'
+            return lab, org
+        if den.startswith('Formación sanitaria especializada'):
+            return f"{pl(p['n'], 'plaza', 'plazas')} de {p['den']} y {pl(len(c['plazas']) - 1, 'titulación más', 'titulaciones más')}", org
+        lab = f"{pl(p['n'], 'plaza', 'plazas')} de {den}"
         if len(c['plazas']) > 1: lab += f" y {len(c['plazas']) - 1} {'puesto más' if len(c['plazas']) == 2 else 'puestos más'}"
         return lab, org
     tit = genero(c['titulo'])
@@ -170,12 +185,39 @@ def nombre(c):
     return lab, org
 
 
+# Convocatorias grandes del Estado: nombre con el que se buscan, solo para el título de la pestaña. Se busca en las plazas y en el título del anuncio.
+ALIAS = [(r'Cuerpo de Gesti[oó]n Procesal.*Cuerpo de Auxilio Judicial', 'Justicia (Gestión, Tramitación y Auxilio)'),
+         (r'Cuerpo General Auxiliar.*Cuerpo General Administrativo', 'Auxiliar y Administrativo del Estado'),
+         (r'Agentes de la Hacienda P[uú]blica', 'Agentes de la Hacienda Pública'),
+         (r'Cuerpo Administrativo de la Administraci[oó]n de la Seguridad Social', 'Administrativo de la Seguridad Social'),
+         (r'Cuerpo de Gesti[oó]n de la Administraci[oó]n de la Seguridad Social', 'Gestión de la Seguridad Social'),
+         (r'Cuerpo T[eé]cnico de Hacienda', 'Técnicos de Hacienda'),
+         (r'Inspectores de Hacienda del Estado', 'Inspectores de Hacienda'),
+         (r'Inspectores de Trabajo y Seguridad Social', 'Inspección de Trabajo'),
+         (r'Cuerpo de Ayudantes de Instituciones Penitenciarias', 'Ayudantes de Prisiones'),
+         (r'Cuerpo de Letrados de la Administraci[oó]n de Justicia', 'Letrados de Justicia'),
+         (r'Escuela Nacional de Polic[ií]a.*Escala B[aá]sica', 'Policía Nacional (Escala Básica)'),
+         (r'Escuela Nacional de Polic[ií]a.*Escala Ejecutiva', 'Policía Nacional (Escala Ejecutiva)')]
+
+
+def alias_estado(c):
+    if not c['total'] or c['mun'] or c['interno'] or c['tipo'] != 'convocatoria' or not re.search(r'por (?:la|el) que se (?:convoca|aprueba)', c['titulo']): return None
+    if c['plazas'][0]['den'].startswith('formación sanitaria especializada'): return 'MIR, EIR y FIR'
+    t = ' '.join(p['den'] for p in c['plazas']) + ' ' + c['titulo']
+    return next((n for rx, n in ALIAS if re.search(rx, t)), None)
+
+
 def titulo_conv(c, con_fecha=False):
     """Título de la página de una convocatoria. Sin municipio se añade el organismo, y si aun así se repite, la fecha del BOE.
     Si pasa de 65 caracteres (lo que Google suele mostrar), se acorta por pasos: primero el sufijo y luego el
     nombre del puesto, que va delante para que coincida con lo que se busca («Técnico de gestión en Moaña»)."""
     lab, org = nombre(c)
     y = dt.date.fromisoformat(c["fecha"]).year
+    al = alias_estado(c)
+    if al:
+        ref = f' ({c["id"]})' if con_fecha else ''
+        t = f'Oposiciones {al} {y}{ref}: {pl(c["total"], "plaza", "plazas")}'
+        return t if len(t) <= 65 else f'{al} {y}{ref}: {pl(c["total"], "plaza", "plazas")}'
     lugar = (f' en {c["mun"]}' + (f' ({c["prov"]})' if c['prov'] else '')) if c['mun'] else ''
     base = lab + lugar
     if not c['mun'] and org and org.lower() not in base.lower():
@@ -188,7 +230,8 @@ def titulo_conv(c, con_fecha=False):
     if len(t) <= 65: return t
     if c['plazas']:
         p = c['plazas'][0]; n = p['n']; k = len(c['plazas']) - 1
-        cnt = f"{n} {'plaza' if n == 1 else 'plazas'}" + (f' y {k} más' if k else '')
+        if p.get('turno'): k = len({q['den'] for q in c['plazas']}) - 1
+        cnt = pl(n, 'plaza', 'plazas') + (f' y {k} más' if k else '')
         den = re.sub(r'\s*\([^)]*\)', '', p['den']).strip(' ,.')
         den = re.split(r',| de la plantilla| del cuerpo| de la escala| de la subescala| para | mediante | por el sistema', den, maxsplit=1)[0].strip()
         den = den[:1].upper() + den[1:]
@@ -230,11 +273,13 @@ def descs_unicas(cs):
 
 
 def url_c(c):
+    if c['id'] in URLS_FIJAS: return URLS_FIJAS[c['id']]
     lab, org = nombre(c)
     return f"convocatoria/{c['id'].lower()}-{slug(lab + ' ' + (c['mun'] or org or ''))[:70].strip('-')}"
 
 
 TITULOS, DESCS, LASTMOD = {}, {}, {}
+TURNO_TXT = {'libre': ' (acceso libre)', 'interna': ' (promoción interna)'}
 INDEXNOW_KEY = '9f3c2a7e5b8d4f61a0c7e2b9d5f3a184'
 PROVS = collections.defaultdict(list); MUNS = collections.defaultdict(list); CATS = collections.defaultdict(list)
 for c in ACCESO:
@@ -585,7 +630,7 @@ def pagina_conv(c):
     tabla_p = ''
     if len(c['plazas']) > 1:
         tabla_p = (f'<section class="block"><h2>{ic("list")}Plazas convocadas</h2><div class="scroll"><table><thead><tr><th>Plazas</th><th>Denominación</th></tr></thead><tbody>'
-                   + ''.join(f'<tr><td><b>{p["n"]}</b></td><td>{E(p["den"])}</td></tr>' for p in c['plazas']) + '</tbody></table></div></section>')
+                   + ''.join(f'<tr><td><b>{num(p["n"])}</b></td><td>{E(p["den"][0].upper() + p["den"][1:])}{TURNO_TXT.get(p.get("turno"), "")}</td></tr>' for p in c['plazas']) + '</tbody></table></div></section>')
     rel = [x for x in ACCESO if x['id'] != c['id'] and (x['cat'] == c['cat'] and x['prov'] == c['prov']) and abierta(x)][:6] or \
           [x for x in ACCESO if x['id'] != c['id'] and x['cat'] == c['cat'] and abierta(x)][:6]
     texto = raw['items'][c['id']].get('texto') or ''
@@ -1302,7 +1347,7 @@ if __name__ == '__main__':
         for c in mp: por_k[c['cat']] = por_k.get(c['cat'], 0) + c['total']
         top = mp[0]; lab0, org0 = nombre(top)
         qs_mp = [('¿Qué oposición abierta tiene más plazas ahora?',
-                  f'A {fecha(HOY.isoformat())}, «{E(lab0)}»' + ('' if org0.split(' (')[0] in lab0 else f' ({E(org0)})') + (f', con {pl(top["total"], "plaza", "plazas")},' if not lab0.startswith(str(top["total"])) else ',') + f' con cierre estimado el {fecha(top["plazo"]["cierre"])}. Confirma siempre el plazo en las bases.'),
+                  f'A {fecha(HOY.isoformat())}, «{E(lab0)}»' + ('' if org0.split(' (')[0] in lab0 else f' ({E(org0)})') + (f', con {pl(top["total"], "plaza", "plazas")},' if not lab0.startswith(num(top["total"]) + " ") else ',') + f' con cierre estimado el {fecha(top["plazo"]["cierre"])}. Confirma siempre el plazo en las bases.'),
                  ('¿Cuántas plazas hay en las oposiciones abiertas?', f'Las {num(len(mp))} convocatorias abiertas que indican el número de plazas suman {pl(pz_mp, "plaza", "plazas")}. Otras {num(len(ab) - len(mp))} abiertas no lo dicen en el anuncio del BOE y no cuentan aquí.'),
                  ('¿En qué tipo de plaza hay más oportunidades?', 'Por plazas abiertas hoy: ' + ', '.join(f'{E(CAT[kk].lower())} ({num(v)})' for kk, v in sorted(por_k.items(), key=lambda t: -t[1])[:3]) + '.'),
                  ('¿Más plazas significa más fácil aprobar?', 'No necesariamente: también cuentan los aspirantes que se presentan y el sistema de acceso. En un concurso-oposición los méritos pesan, y en un concurso solo cuentan los méritos. Lo explicamos en la <a href="' + U('sistema') + '">guía de sistemas de acceso</a>.')]
@@ -1464,6 +1509,8 @@ if __name__ == '__main__':
 <div class="chips"><a class="btn" href="{U('plazos-abiertos')}">{ic('bell')}Plazos abiertos</a><a class="btn btn-out" href="{U()}">Ir a la portada</a></div></section></main>''' + foot())
     urls += ['sobre-los-datos', 'guias']
     if ADSENSE: open(os.path.join(OUT, 'ads.txt'), 'w').write(f'google.com, {ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n')
+    with open(os.path.join(OUT, '_redirects'), 'w') as f:
+        f.write(''.join(f'/{URLS_VIEJAS[c["id"]]} /{url_c(c)} 301\n' for c in CONV if c['id'] in URLS_VIEJAS))
     open(os.path.join(OUT, 'robots.txt'), 'w').write(f'User-agent: *\nAllow: /\nSitemap: {DOMAIN}/sitemap.xml\n')
     open(os.path.join(OUT, 'sitemap.xml'), 'w').write('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
         + ''.join(f'<url><loc>{DOMAIN}/{u}</loc><lastmod>{LASTMOD.get(u, HOY.isoformat())}</lastmod></url>' for u in dict.fromkeys(urls) if u not in NOINDEX) + '</urlset>')

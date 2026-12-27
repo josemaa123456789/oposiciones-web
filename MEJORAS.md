@@ -12,6 +12,7 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 - 23/12/2026 (captación diaria de Titus): preguntas frecuentes en las páginas de provincia y en las de comunidad con varias provincias (`faq_zona` en `src/build.py`), con cifras del día sacadas del BOE: abiertas y la que cierra antes, tipos de plaza, ayuntamientos o provincias que más convocan, qué no sale en el BOE y RSS. Visibles y con `FAQPage`.
 - 25/12/2026 (captación diaria de Titus): preguntas frecuentes con `FAQPage` en las 155 páginas de tipo de plaza y comunidad («Oposiciones de Policía Local en Andalucía»): abiertas hoy, provincias con más convocatorias, sistema de acceso y dónde están las bases. Solo cifras del BOE, se regeneran cada día (`faq_kca`).
 - 26/12/2026 (captación diaria de Titus): páginas de ayuntamiento enlazadas entre sí («Otros ayuntamientos de la provincia con plazo abierto», `cerca_mun`) y, en los que tienen 3 o más convocatorias en el último año, preguntas frecuentes con `FAQPage` (`faq_mun`): si hay plazo abierto, plazas y tipos del último año y dónde están las bases. Solo cifras del BOE.
+- 27/12/2026 (captación diaria de Titus): lectura de las convocatorias grandes del Estado. Tres fallos corregidos en `scripts/extraer.py`: las cifras con punto de millar se leían mal («2.704 plazas» de Policía Nacional salía como 704), la fórmula «para cubrir N plazas de acceso libre, y M por promoción interna» y los cuadros de la Administración General del Estado, Justicia y MIR no se leían (121 anuncios), y 18 oposiciones de acceso libre estaban en «Para funcionarios» porque su texto cita el reglamento de provisión de puestos. Esas fichas conservan su dirección (`data/urls_fijas.json`) y las más buscadas llevan en el título el nombre con el que se buscan (`ALIAS` en `src/build.py`). Las 2 fichas cuya dirección llevaba la cifra equivocada (Policía Nacional y formación sanitaria) cambian de dirección con redirección 301 (`dist/_redirects`).
 
 ## Pendientes
 
@@ -21,6 +22,11 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 - Subir la cobertura con las «referencias anteriores» del XML de cada anuncio del BOE (`<analisis><referencias>`), que enlazan oficialmente una corrección con la norma que corrige. Hay que probarlo en `actualizar.yml`, porque desde las sesiones de Claude no se llega a boe.es.
 - Universidades que publican dos convocatorias el mismo día con el mismo título: hoy no se enlazan (ambiguas). Se podrían separar por el número de plaza si el título lo trae.
 - Indicar en los listados qué convocatorias tienen novedades recientes.
+
+### Lectura de plazas
+
+- Convocatorias del Estado con varias categorías en una sola frase («191 plazas de acceso libre: 90 en la categoría de…»): siguen sin número.
+- Anuncios que no son convocatorias pero se tratan como tales: notas de corte de judicaturas y cambios en la composición de comisiones evaluadoras (unos 80 al año).
 
 ### Pendiente de Jose
 
