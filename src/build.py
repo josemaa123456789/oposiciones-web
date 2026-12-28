@@ -929,6 +929,45 @@ def faq_kca(k, ca, cs, provs):
     return faq_html(qs)
 
 
+def cerca_kp(k, p):
+    """Convocatorias abiertas del mismo tipo de plaza fuera de la provincia: primero las de su comunidad, luego por cierre. Sin las que cierran hoy ni las de promoción interna."""
+    ca = CCAA_DE.get(p)
+    xs = [c for c in CATS[k] if not c['interno'] and c['turno'] != 'promoción interna' and abierta(c) and dias(c) >= 1 and c['prov'] and c['prov'] != p]
+    if not xs: return ''
+    xs.sort(key=lambda c: (CCAA_DE.get(c['prov']) != ca, c['plazo']['cierre'], c['id']))
+    sub = f'{pl(len(xs), "convocatoria abierta", "convocatorias abiertas")} fuera de {p}, sin contar las de promoción interna ni las que cierran hoy. ' + (f'Primero, las de {ca}.' if any(CCAA_DE.get(c['prov']) == ca for c in xs) else 'Primero, las que cierran antes.')
+    return f'<section class="w sec">{sec_h(f"{CAT[k]}: plazo abierto en otras provincias", E(sub), (U(url_k(k)), "Ver todas"))}{lista(xs[:6], con_tag=False)}</section>'
+
+
+def faq_kp(k, p, cs):
+    """FAQ de una categoría en una provincia, solo con cifras de las convocatorias del BOE que tiene la web."""
+    nom = CAT[k].lower()
+    ult = [c for c in cs if c['fecha'] >= ANIO]
+    ab = sorted([c for c in cs if abierta(c)], key=lambda c: c['plazo']['cierre'])
+    hoy_t, qs = fecha(HOY.isoformat()), []
+    if ab:
+        prox = ab[0]; lab, org = nombre(prox)
+        qs.append((f'¿Hay oposiciones de {nom} abiertas en {p}?',
+                   f'Sí. A {hoy_t} hay {pl(len(ab), "convocatoria", "convocatorias")} con el plazo abierto según el BOE. ' + ('Es' if len(ab) == 1 else 'La primera en cerrar es') + f' «{E(lab)}»'
+                   + ('' if org.split(' (')[0] in lab else f' ({E(org)})') + f', con cierre estimado el {fecha(prox["plazo"]["cierre"])}: confirma siempre la fecha en las bases.'))
+    else:
+        u = max(cs, key=lambda c: (c['fecha'], c['id'])); lab, org = nombre(u)
+        qs.append((f'¿Hay oposiciones de {nom} abiertas en {p}?',
+                   f'A {hoy_t} no hay ninguna con el plazo abierto en el BOE. La última publicada es <a href="{U(url_c(u))}">«{E(lab)}»</a>'
+                   + ('' if org.split(' (')[0] in lab else f' ({E(org)})') + f', del {fecha(u["fecha"])}.'))
+    pz = sum(c['total'] or 0 for c in ult)
+    if len(ult) >= 2:
+        qs.append((f'¿Cuántas plazas de {nom} se han convocado en {p} en el último año?',
+                   f'El BOE ha publicado {num(len(ult))} convocatorias' + (f' que suman al menos {pl(pz, "plaza", "plazas")}' if pz else '') + '. Solo cuentan las plazas que el anuncio indica; un mismo anuncio puede incluir también otros puestos.'))
+    por_m = collections.Counter(c['mun'] for c in ult if c['mun']).most_common(3)
+    if len(por_m) == 3 and por_m[0][1] >= 2:
+        qs.append((f'¿Qué ayuntamientos de {p} publican más convocatorias de {nom}?', 'En el último año, por número de convocatorias en el BOE: '
+                   + ', '.join(f'<a href="{U(url_m(m, p))}">{E(m)}</a> ({num(n)})' for m, n in por_m) + '.'))
+    qs.append(('¿Dónde están las bases de estas convocatorias?',
+               'El anuncio del BOE abre el plazo, pero las bases completas suelen estar en el boletín de la provincia o de la comunidad, que el propio anuncio cita. Cada ficha enlaza a su anuncio en el BOE.'))
+    return faq_html(qs)
+
+
 # ---------------- ampliaciones: .ics, RSS, comunidades, titulación, categoría x provincia, calendario, estadísticas
 def ics_bytes(c):
     lab, org = nombre(c)
@@ -1097,9 +1136,11 @@ def paginas_extra(ab):
             extra = (f'<section class="w sec">{sec_h("En toda la comunidad", "Convocatorias de " + E(CAT[k].lower()) + " en las demás provincias de " + E(ca) + ".")}<div class="chips">'
                      f'<a class="chip t-{tono(k)[0]}" href="{U(url_kca(k, ca))}">{ic(tono(k)[1])}{E(CAT[k])} en {E(ca)} <small>{len(CAKP[(k, ca)])}</small></a></div></section>')
         np = pobre(cs)
+        extra = cerca_kp(k, p) + extra + ('' if np else faq_kp(k, p, cs))
         write(url_kp(k, p), pagina_listado(url_kp(k, p), f'Oposiciones de {CAT[k]} en {p}',
                                            f'Convocatorias de {E(CAT[k].lower())} en la provincia de {E(p)} publicadas en el BOE.', cs,
                                            [('Inicio', U()), (CAT[k], U(url_k(k))), (p, None)], None, FICHAS.get(k, ''), k=k, extra=extra, noindex=np))
+        LASTMOD[url_kp(k, p)] = max(LASTMOD[url_kp(k, p)], '2026-12-28')  # ese día ganaron FAQ y abiertas en otras provincias
         if not np: urls.append(url_kp(k, p))
 
     # categoría x comunidad autónoma (solo comunidades de varias provincias y 3 o más convocatorias en el último año)
