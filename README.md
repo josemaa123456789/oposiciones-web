@@ -35,6 +35,7 @@ python3 src/build.py --preview   # enlaces con .html, para verla sin servidor
 
 ## Páginas y herramientas
 
+- **Plazas del Estado:** `plazas_estado()` en `scripts/extraer.py` lee las fórmulas fijas de la Administración del Estado y separa acceso libre y promoción interna. `data/urls_fijas.json` guarda la dirección de las fichas publicadas antes de esa corrección: no lo borres.
 - **Seguimiento en el BOE** (en cada ficha, `#seguimiento`): línea de tiempo con los anuncios posteriores que citan la convocatoria, con aviso si alguno la deja sin efecto. Solo se enlaza cuando el título del anuncio la cita y no hay dos candidatas. Los nombramientos salen de la II.A, de la que solo se guardan títulos; si el título lleva el nombre de una persona, la ficha no lo copia.
 - **Por comunidad** (`/comunidades`, `/comunidad/…`), **por categoría y provincia** (`/oposiciones/policia-local-en-sevilla`, solo combinaciones con 3 o más convocatorias) y **por titulación** (`/titulacion/…`: sin titulación, ESO, Bachillerato, FP superior, universidad).
 - **Por categoría y comunidad** (`/oposiciones/policia-local-en-andalucia`): solo comunidades de varias provincias y combinaciones con 3 o más convocatorias en el último año (`CAKP`).

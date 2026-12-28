@@ -33,7 +33,7 @@ CATEGORIAS = [
     ('jefaturas', 'Jefaturas y puestos directivos', r'^jef[ea]|jefatura|director|subdirector|coordinador general|gerente'),
     ('juridico', 'Asesoría jurídica', r'letrad[oa](?! de la administraci[oó]n de justicia)|asesor jur[ií]dic|jur[ií]dic|en derecho|administraci[oó]n especial letrad'),
     ('auxiliar-administrativo', 'Auxiliar administrativo', r'auxiliar administrativ|auxiliar de administraci[oó]n general'),
-    ('administrativo', 'Administrativo y gestión', r'\badministrativ[oa]s?\b(?! de)|subescala administrativa|escala de gesti[oó]n|cuerpo de gesti[oó]n(?! procesal)|gesti[oó]n universitaria|t[eé]cnic[oa] de gesti[oó]n|cuerpo general administrativo'),
+    ('administrativo', 'Administrativo y gestión', r'(?<!procesal y )\badministrativ[oa]s?\b(?! de)|subescala administrativa|escala de gesti[oó]n|cuerpo de gesti[oó]n(?! procesal)|gesti[oó]n universitaria|t[eé]cnic[oa] de gesti[oó]n|cuerpo (?:general )?administrativo'),
     ('tecnico-administracion-general', 'Técnico de Administración General', r't[eé]cnic[oa]s? (de )?administraci[oó]n general|\btag\b|cuerpo superior de administradores|t[eé]cnicos? superiores? de administraci'),
     ('secretaria-intervencion', 'Secretaría, Intervención y Tesorería', r'secretar[ií]a[- ]intervenci|intervenci[oó]n|tesorer[ií]a|secretar[ií]o general'),
     ('trabajo-social', 'Trabajo social y servicios sociales', r'trabajador[a]? social|educador[a]? (social|de familia)|servicios sociales|integraci[oó]n social'),
@@ -48,7 +48,7 @@ CATEGORIAS = [
     ('cultura-deporte', 'Cultura, deporte y turismo', r'bibliotec|archiv|monitor|socorrist|deport|cultur|turism|museo|animador'),
     ('justicia', 'Justicia', r'justicia|procesal|tramitaci[oó]n|auxilio judicial|letrad[oa] de la administraci[oó]n de justicia|carrera judicial|fiscal'),
     ('hacienda', 'Hacienda', r'hacienda|agencia estatal de administraci[oó]n tributaria|inspector de hacienda|agente de la hacienda|aduanas'),
-    ('seguridad-defensa', 'Seguridad y defensa', r'guardia civil|polic[ií]a nacional|fuerzas armadas|militar|prisiones|instituciones penitenciarias'),
+    ('seguridad-defensa', 'Seguridad y defensa', r'guardia civil|polic[ií]a nacional|nacional de polic[ií]a|fuerzas armadas|militar|prisiones|instituciones penitenciarias'),
 ]
 SISTEMAS = [('libre designación', r'libre designaci'), ('concurso-oposición', r'concurso[- ]oposici'), ('oposición', r'\boposici[oó]n\b'),
             ('concurso', r'\bconcurso\b'), ('bolsa de trabajo', r'bolsa')]
@@ -65,7 +65,7 @@ def slug(s):
 
 
 def n_(w):
-    w = w.lower()
+    w = re.sub(r'(?<=\d)\.(?=\d{3}\b)', '', w.lower())  # «2.704» -> 2704
     return int(w) if w.isdigit() else NUM.get(w)
 
 
@@ -110,23 +110,60 @@ def organismo(titulo):
     return org, mun, prov
 
 
+# Cifra con separador de miles opcional. Sin él, «2.704 plazas» se leía como 704.
+CIFRA = r'(?<!\d)(?<!\d[.,])\d{1,3}(?:\.\d{3})+|(?<!\d)(?<!\d[.,])\d{1,4}'
+# Fórmulas fijas de las convocatorias del Estado.
+_TURNOS = r'(?:de|por) (acceso libre|promoci[oó]n interna)'
+ESTADO_RX = re.compile(rf'para cubrir\s+({CIFRA}|un[ao]?)\s+plazas?\s+{_TURNOS}(?:,?\s+y\s+({CIFRA}|un[ao]?)\s+(?:plazas?\s+)?{_TURNOS})?,?\s+en\s+(?:el|la)\s+'
+                       r'(?:categor[ií]a\s+de\s+)?([A-ZÁÉÍÓÚ][^.;:]{3,170}?)(?=,?\s+c[oó]digo|[.;:])', re.I)
+AGE_RX = re.compile(rf'(Cuerpo [^,.;:]{{3,120}}?) por el sistema de (ingreso libre|promoci[oó]n interna), c[oó]digo \w+, ser[aá] de ({CIFRA})(?: plazas)?\b', re.I)
+JUSTICIA_RX = re.compile(rf'– (Cuerpo de [^:;.–]{{3,80}}): ({CIFRA}) plazas')
+JUSTICIA_PI_RX = re.compile(rf'por promoci[oó]n interna[^.]{{0,80}}, un total de ({CIFRA}) plazas en el (Cuerpo [^,.;:(]{{3,120}})')
+FSE_RX = re.compile(rf'\d\. (?:[AÁ]mbito de la )?(Medicina|Farmacia|Enfermer[ií]a|Psicolog[ií]a|Qu[ií]mica|Biolog[ií]a|F[ií]sica): ({CIFRA}) plazas')
+
+
+def plazas_estado(texto):
+    """Plazas de las convocatorias del Estado, por turno («turno»: 'libre' o 'interna'). Lista vacía si el texto no usa sus fórmulas."""
+    tur = lambda x: 'interna' if x.lower().startswith('promo') else 'libre'
+    m = ESTADO_RX.search(texto)
+    if m and n_(m.group(1)):
+        den = m.group(5).strip(' ,')
+        pares = [(m.group(1), m.group(2))] + ([(m.group(3), m.group(4))] if m.group(3) else [])
+        return [{'n': n_(n), 'den': den, 'turno': tur(t)} for n, t in pares if n_(n)]
+    vistos = {}
+    for m in AGE_RX.finditer(texto): vistos.setdefault((m.group(1), tur(m.group(2))), n_(m.group(3)))
+    if vistos: return [{'n': n, 'den': d, 'turno': t} for (d, t), n in vistos.items()]
+    m = JUSTICIA_PI_RX.search(texto)
+    if m: return [{'n': n_(m.group(1)), 'den': m.group(2).strip(), 'turno': 'interna'}]
+    m = re.search(r'para cubrir por turno libre y sistema selectivo de oposici[oó]n: (.+?) Del total', texto)
+    if m: return [{'n': n_(x.group(2)), 'den': x.group(1).strip(), 'turno': 'libre'} for x in JUSTICIA_RX.finditer(m.group(1))]
+    if 'formación sanitaria especializada' in texto:
+        fse = {}
+        for m in FSE_RX.finditer(texto): fse.setdefault(m.group(1), n_(m.group(2)))
+        if len(fse) >= 2: return [{'n': n, 'den': f'formación sanitaria especializada en {d}'} for d, n in fse.items()]
+    return []
+
+
 def plazas(texto):
     out = []
     texto = genero(texto)
-    m = re.search(r'(?:cubrir|proveer)\s+(\d{1,4}|un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+plazas?\s+(?:del?|en el|en la|de la)\s+((?:Cuerpo|Escala|categor[ií]a)[^,.;:]{3,120})', texto, flags=re.I)
+    est = plazas_estado(texto)
+    if est: return est
+    m = re.search(rf'(?:cubrir|proveer)\s+({CIFRA}|un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+plazas?\s+(?:del?|en el|en la|de la)\s+((?:Cuerpo|Escala|categor[ií]a)[^,.;:]{{3,120}})', texto, flags=re.I)
     if m and n_(m.group(1)):
         return [{'n': n_(m.group(1)), 'den': m.group(2).strip()}]
-    for m in re.finditer(r'\b(\d{1,4}|un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte|treinta)\s+'
+    for m in re.finditer(rf'({CIFRA}|\b(?:un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte|treinta))\s+'
                          r'(plazas?|puestos?)\s+de\s+([^,.;:]{3,140}?)(?:,|\.|;| perteneciente| mediante| por el sistema| en r[eé]gimen| de la escala| encuadrad)',
                          texto, flags=re.I):
         k = n_(m.group(1))
         den = m.group(3).strip(' –-')
-        if k and not re.match(r'(trabajo|acceso|promoci[oó]n|turno|nuevo ingreso|ingreso)\b', den, flags=re.I): out.append({'n': k, 'den': den})
+        if k and not re.match(r'(trabajo|acceso|promoci[oó]n|turno|nuevo ingreso|ingreso|titularidad)\b', den, flags=re.I): out.append({'n': k, 'den': den})
     return out[:30]
 
 
 def categoria(texto):
     t = genero(texto).lower()
+    if re.search(r'procesal y administrativ|auxilio judicial', t): return 'justicia'  # antes que «Turismo, Justicia…» o «Justicia y Deportes» del departamento
     for k, nombre, rx in CATEGORIAS:
         if re.search(rx, t): return k
     return 'otras'
@@ -159,6 +196,9 @@ def grupos(texto):
     return (sorted(g, key=ORDEN_G.index), 'subescala') if g else ([], None)
 
 
+INTERNO_RX = re.compile(r'libre designaci|concurso (general |espec[ií]fico )?de (m[eé]ritos|traslados)|provisi[oó]n de puestos')
+
+
 def extraer(x):
     t = x.get('texto') or ''
     tit = x['titulo']
@@ -175,8 +215,12 @@ def extraer(x):
     tl = (tit + ' ' + t[:2500]).lower()
     libre, promo = bool(re.search(r'turno (de )?(acceso )?libre|acceso libre|sistema general de acceso libre|turno libre', tl)), 'promoci' in tl and 'interna' in tl
     turno = 'libre y promoción interna' if libre and promo else 'promoción interna' if promo else 'libre' if libre else None
+    tp = {p['turno'] for p in pz if p.get('turno')}  # si las plazas vienen por turno, son más fiables que buscar palabras en el texto
+    if tp: turno = 'libre y promoción interna' if len(tp) == 2 else 'promoción interna' if tp == {'interna'} else 'libre'
     gr, gr_origen = grupos(t)
-    interno = bool(re.search(r'libre designaci|concurso (general |espec[ií]fico )?de (m[eé]ritos|traslados)|provisi[oó]n de puestos', (tit + ' ' + t[:600]).lower()))
+    # El texto de una oposición también puede citar el Reglamento «de provisión de puestos»: si el título convoca un proceso selectivo, manda el título.
+    selectivo = re.search(r'convoca[^.]{0,30}(?:procesos?|pruebas?) (?:selectiv|de selecci)', tit.lower())
+    interno = bool(INTERNO_RX.search(tit.lower() if selectivo else (tit + ' ' + t[:600]).lower()))
     return {'id': x['id'], 'fecha': x['fecha'], 'tipo': x['tipo'] if x.get('sec') == '2A' else tipo_de(tit), 'sec': x.get('sec', '2B'), 'titulo': tit, 'dep': x['dep'], 'ep': x.get('ep'),
             'org': org, 'mun': mun, 'prov': prov, 'plazas': pz, 'total': sum(p['n'] for p in pz) or None,
             'cat': categoria(base), 'sistema': sistema, 'turno': turno, 'plazo': plazo, 'interno': interno,
