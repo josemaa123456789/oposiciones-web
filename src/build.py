@@ -431,7 +431,7 @@ LOGO = lambda: f'<a class="logo" href="{U()}"><span class="mark">{ic("check")}</
 
 def seccion(path):
     s = (path or '').split('/')[0]
-    return {'plazos-abiertos': 'plazos', 'mas-plazas': 'plazos', 'ultimos-dias': 'plazos', 'nuevas-oposiciones': 'plazos', PROX_PATH: 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
+    return {'plazos-abiertos': 'plazos', 'mas-plazas': 'plazos', 'ultimos-dias': 'plazos', 'nuevas-oposiciones': 'plazos', 'oposiciones-discapacidad': 'plazos', PROX_PATH: 'plazos', 'oposiciones': 'cat', 'provincia': 'prov', 'provincias': 'prov', 'ayuntamiento': 'prov',
             'comunidad': 'prov', 'comunidades': 'prov', 'titulacion': 'tit', 'guia': 'guias', 'guias': 'guias', 'funcionarios': 'func',
             'calendario': 'cal', 'guardadas': 'fav'}.get(s)
 
@@ -469,7 +469,7 @@ def foot():
     li = lambda items: '<ul>' + ''.join(f'<li><a href="{U(h)}">{t}</a></li>' for h, t in items) + '</ul>'
     return (f'<footer><div class="w foot"><div>{LOGO()}<p>Cada mañana leemos el Boletín Oficial del Estado y ordenamos todas las convocatorias. '
             f'Comprueba siempre las bases oficiales antes de presentar tu solicitud.</p></div>'
-            f'<div><h3>Buscar oposiciones</h3>{li([("plazos-abiertos", "Plazos abiertos"), ("oposiciones", "Por categoría"), ("provincias", "Por provincia"), ("comunidades", "Por comunidad autónoma"), ("titulacion", "Por titulación"), ("sistema", "Por sistema de acceso"), ("funcionarios", "Para funcionarios")] + [(OEP_PATH[a], f"Oferta de empleo público {a}") for a in sorted(OEP_PATH)[-1:]])}</div>'
+            f'<div><h3>Buscar oposiciones</h3>{li([("plazos-abiertos", "Plazos abiertos"), ("oposiciones", "Por categoría"), ("provincias", "Por provincia"), ("comunidades", "Por comunidad autónoma"), ("titulacion", "Por titulación"), ("sistema", "Por sistema de acceso"), (DISC_PATH, "Con reserva por discapacidad"), ("funcionarios", "Para funcionarios")] + [(OEP_PATH[a], f"Oferta de empleo público {a}") for a in sorted(OEP_PATH)[-1:]])}</div>'
             f'<div><h3>Herramientas</h3>{li([("calendario", "Calendario de cierres"), ("guardadas", "Mis convocatorias guardadas"), ("alertas", "Alertas y RSS"), ("novedades", "Novedades de procesos"), ("estadisticas", "Estadísticas")])}</div>'
             f'<div><h3>La web</h3>{li([("guias", "Guías para opositar"), ("sobre-los-datos", "Sobre los datos"), ("aviso-legal", "Aviso legal"), ("privacidad", "Privacidad y cookies")])}</div></div>'
             f'<div class="w legal">© {HOY.year} {SITE}. Web independiente: no pertenece a ninguna administración. Fuente: Boletín Oficial del Estado.</div></footer>'
@@ -607,6 +607,48 @@ def seguimiento_html(c):
             f'<p class="note">{nota}</p></section>')
 
 
+DISC_PATH = 'oposiciones-discapacidad'
+
+
+def texto_reserva(c):
+    """«1 plaza de Conserje», «88 plazas del turno libre» o, si el anuncio no da la cifra, «Sí, según el anuncio»."""
+    r = c['reserva']
+    if r['den']: return ' y '.join(f'{pl(d["n"], "plaza", "plazas")} de {d["den"]}' for d in r['den'])
+    return pl(r['n'], 'plaza', 'plazas') if r['n'] else 'El anuncio la menciona sin cifra: mira las bases'
+
+
+def pagina_discapacidad():
+    """Convocatorias de acceso cuyo anuncio reserva plazas a personas con discapacidad (campo «reserva» de extraer.py)."""
+    cs = [c for c in ACCESO if c['reserva']]
+    ab = sorted([c for c in cs if abierta(c)], key=lambda c: c['plazo']['cierre'])
+    pz = sum(c['reserva']['n'] or 0 for c in ab)
+    filas = ''
+    for c in ab:
+        lab, org = nombre(c)
+        filas += f'<tr><td><a href="{U(url_c(c))}">{E(lab)}</a><br><small>{E(org)}</small></td><td>{E(texto_reserva(c))}</td><td>{corta(c["plazo"]["cierre"])}</td></tr>'
+    tabla = (f'<section class="w sec">{sec_h("Cuántas plazas se reservan en cada una", "Lo que dice el anuncio del BOE. No incluye las reservadas dentro de la promoción interna.")}'
+             f'<div class="scroll"><table><thead><tr><th>Convocatoria</th><th>Plazas reservadas</th><th>Cierre estimado</th></tr></thead><tbody>{filas}</tbody></table></div></section>') if ab else ''
+    por_k = collections.Counter(c['cat'] for c in cs if c['cat'] != 'otras').most_common(3)
+    guia = U(url_g('cupo-de-discapacidad'))
+    qs = [('¿Qué oposiciones con plazas para personas con discapacidad están abiertas?',
+           f'A {fecha(HOY.isoformat())}, {pl(len(ab), "convocatoria con el plazo abierto reserva", "convocatorias con el plazo abierto reservan")} plazas en su anuncio del BOE' + (f', y las que dan la cifra suman {pl(pz, "plaza", "plazas")}' if pz else '')
+           + '.' + (f' La primera en cerrar lo hace, según nuestra estimación, el {fecha(ab[0]["plazo"]["cierre"])}.' if ab else '')),
+          ('¿Qué grado de discapacidad hace falta?', f'Un grado reconocido igual o superior al 33 %, que hay que acreditar como digan las bases. Lo explicamos en la <a href="{guia}">guía del cupo de reserva</a>.'),
+          ('¿Cuántas plazas se reservan por ley?', 'Cada oferta de empleo público tiene que reservar al menos el 7 % de las vacantes, y dentro de ese cupo al menos el 2 % de las plazas para personas con discapacidad intelectual (artículo 59 del Estatuto Básico del Empleado Público). El porcentaje se aplica a la oferta completa, no a cada convocatoria: por eso muchas no tienen plazas reservadas.'),
+          ('¿Puedo presentarme si la convocatoria no reserva plazas?', 'Sí, por el turno general y con los mismos requisitos que el resto. También puedes pedir adaptaciones de tiempo y medios para hacer las pruebas: hay que solicitarlas al presentar la instancia, como indiquen las bases.'),
+          ('¿Están aquí todas las que tienen reserva?', 'No necesariamente. Aparecen las que lo dicen con claridad en el anuncio del BOE. Muchos ayuntamientos solo lo ponen en las bases, que se publican en el boletín de la provincia o de la comunidad.')]
+    if por_k:
+        qs.insert(1, ('¿En qué puestos hay más convocatorias con reserva?', f'De las {num(len(cs))} convocatorias con reserva leídas en el BOE desde el {fecha(min(raw["dias"]))}, las que más se repiten son '
+                      + ', '.join(f'<a href="{U(url_k(k))}">{E(CAT[k].lower())}</a> ({num(v)})' for k, v in por_k) + '.'))
+    write(DISC_PATH, pagina_listado(DISC_PATH, 'Oposiciones con plazas para personas con discapacidad',
+                                    'Convocatorias cuyo anuncio en el BOE reserva plazas a personas con discapacidad. Arriba, las que tienen el plazo abierto.', cs,
+                                    [('Inicio', U()), ('Plazos abiertos', U('plazos-abiertos')), ('Discapacidad', None)],
+                                    ajusta_desc(f'Oposiciones con reserva para personas con discapacidad: {pl(len(ab), "convocatoria abierta", "convocatorias abiertas")} hoy' + (f' y {pl(pz, "plaza reservada", "plazas reservadas")}' if pz else '') + '.'),
+                                    ficha=f'«Plazas anunciadas» cuenta todas las de cada convocatoria, no solo las reservadas. Para optar al cupo hay que marcarlo en la solicitud y acreditar un grado del 33 % o más. <a href="{guia}">Cómo funciona el cupo</a>.',
+                                    extra=tabla + faq_html(qs), icono='users', con_filtros=True, tono_ph='violeta', ord_abiertas=ab, titulo=f'Oposiciones para personas con discapacidad {HOY.year}'))
+    return DISC_PATH
+
+
 def pagina_conv(c):
     lab, org = nombre(c); t, icono = tono(c['cat'])
     sub = f' en {c["mun"]}' if c['mun'] else ''
@@ -634,6 +676,8 @@ def pagina_conv(c):
     if c['plazo']:
         facts.append(('clock', 'Plazo de solicitudes', f'{c["plazo"]["n"]} días {c["plazo"]["clase"]}', False))
         facts.append(('bell', 'Fecha estimada de cierre', fecha(c['plazo']['cierre']), False))
+    if c['reserva'] and not c['interno']:
+        facts.append(('users', 'Reserva por discapacidad', f'{E(texto_reserva(c))} · <a href="{U(DISC_PATH)}">Más con reserva</a>', True))
     if c['bases']: facts.append(('file', 'Bases completas', f'{E(c["bases"]["boletin"])}, n.º {E(c["bases"]["num"])}, de {E(c["bases"]["fecha"])}', True))
     if c['grupos']:
         gtxt = ', '.join(G_NOMBRE[g] for g in c['grupos'])
@@ -1271,6 +1315,7 @@ def paginas_extra(ab):
           + '<section class="w sec"><p class="note">Las gráficas por categoría, comunidad, sistema, turno y grupo cuentan solo convocatorias de acceso (sin concursos entre funcionarios). '
           + 'Las plazas suman lo que dicen los anuncios: si un anuncio no indica el número, no cuenta.</p></section></main>' + foot())
     urls.append('estadisticas')
+    if any(c['reserva'] for c in ACCESO): urls.append(pagina_discapacidad())
     for a in OEP_PATH: urls.append(pagina_oep(a))
 
     # guardadas (solo en el navegador)
@@ -1379,6 +1424,7 @@ def llms_txt(ab):
          f'- [Oposiciones que cierran esta semana]({A("ultimos-dias")}): convocatorias cuyo plazo termina en los próximos 7 días',
          f'- [Nuevas oposiciones de esta semana]({A("nuevas-oposiciones")}): convocatorias de acceso publicadas en el BOE en los últimos 7 días',
          f'- [Oposiciones {PROX}]({A(PROX_PATH)}): convocatorias cuyo plazo termina en {PROX} o publicadas ese año',
+         f'- [Oposiciones con plazas para personas con discapacidad]({A(DISC_PATH)}): convocatorias cuyo anuncio del BOE reserva plazas, con cuántas',
          f'- [Calendario de cierres]({A("calendario")}): último día de plazo de cada convocatoria en los próximos dos meses',
          f'- [Por categoría]({A("oposiciones")})', f'- [Por provincia]({A("provincias")})', f'- [Por comunidad autónoma]({A("comunidades")})',
          f'- [Por titulación]({A("titulacion")})', f'- [Por sistema de acceso]({A("sistema")})', f'- [Para funcionarios: concursos y libre designación]({A("funcionarios")})',
@@ -1408,7 +1454,7 @@ if __name__ == '__main__':
     urls = ['']
     TITULOS.update(titulos_unicos(CONV)); DESCS.update(descs_unicas(CONV))
     for c in CONV:
-        write(url_c(c), pagina_conv(c)); urls.append(url_c(c)); LASTMOD[url_c(c)] = max([c['fecha']] + [y['fecha'] for y in SEG.get(c['id'], [])])
+        write(url_c(c), pagina_conv(c)); urls.append(url_c(c)); LASTMOD[url_c(c)] = max([c['fecha']] + [y['fecha'] for y in SEG.get(c['id'], [])] + (['2026-12-29'] if c['reserva'] and not c['interno'] else []))  # ese día la ficha ganó la reserva por discapacidad
     abiertas_de = lambda cs: sum(1 for c in cs if abierta(c))
     # categorías
     cats = sorted(CATS, key=lambda k: (k == 'otras', -len(CATS[k])))
@@ -1461,7 +1507,7 @@ if __name__ == '__main__':
     urls.append('provincias')
     # plazos
     ab = sorted([c for c in ACCESO if abierta(c)], key=lambda c: c['plazo']['cierre'])
-    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', f'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre. <a href="{U("ultimos-dias")}">Ver las que cierran esta semana</a>, <a href="{U("mas-plazas")}">las que tienen más plazas</a>, <a href="{U("nuevas-oposiciones")}">las nuevas de esta semana</a> o <a href="{U(PROX_PATH)}">las que cierran en {PROX}</a>.', ab,
+    write('plazos-abiertos', pagina_listado('plazos-abiertos', 'Oposiciones con el plazo abierto', f'Todas las convocatorias en las que hoy puedes presentar la solicitud, ordenadas por fecha de cierre. <a href="{U("ultimos-dias")}">Ver las que cierran esta semana</a>, <a href="{U("mas-plazas")}">las que tienen más plazas</a>, <a href="{U("nuevas-oposiciones")}">las nuevas de esta semana</a>, <a href="{U(DISC_PATH)}">las que reservan plazas a personas con discapacidad</a> o <a href="{U(PROX_PATH)}">las que cierran en {PROX}</a>.', ab,
                                             [('Inicio', U()), ('Plazos abiertos', None)], ajusta_desc(f'{pl(len(ab), "oposición", "oposiciones")} con el plazo de solicitudes abierto hoy y {pl(sum(c["total"] or 0 for c in ab), "plaza", "plazas")}, ordenadas por fecha de cierre.'),
                                             icono='bell', con_filtros=True, tono_ph='verde', ord_abiertas=ab))
     urls.append('plazos-abiertos')

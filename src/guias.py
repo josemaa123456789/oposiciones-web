@@ -77,7 +77,7 @@ GUIAS = [
 <li>Para optar al cupo hay que indicarlo en la solicitud y acreditar el grado de discapacidad, como digan las bases.</li>
 <li>Se pueden pedir <b>adaptaciones razonables</b> de tiempos y medios para hacer las pruebas (más tiempo, formatos accesibles, ayuda técnica) y, una vez aprobada la oposición, adaptaciones del puesto de trabajo.</li>
 <li>Si las plazas reservadas no se cubren, algunas normas permiten acumularlas a la oferta siguiente o pasarlas al turno general: depende de cada administración.</li></ul>
-<p>Cuántas plazas de cada convocatoria son de cupo de discapacidad lo dicen las bases, y a veces también el anuncio del BOE: el texto completo del anuncio está en cada ficha de esta web.</p>'''),
+<p>Cuántas plazas de cada convocatoria son de cupo de discapacidad lo dicen las bases, y a veces también el anuncio del BOE: el texto completo del anuncio está en cada ficha de esta web. Reunimos las que lo indican en <a href="/oposiciones-discapacidad">oposiciones con plazas para personas con discapacidad</a>.</p>'''),
 ]
 
 # Fichas por categoría: qué es, grupo habitual, pruebas típicas. Lo concreto siempre en las bases.

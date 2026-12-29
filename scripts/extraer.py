@@ -199,6 +199,43 @@ def grupos(texto):
 INTERNO_RX = re.compile(r'libre designaci|concurso (general |espec[ií]fico )?de (m[eé]ritos|traslados)|provisi[oó]n de puestos')
 
 
+# Plazas reservadas a personas con discapacidad. Solo fórmulas inequívocas del anuncio; las menciones sueltas (tasas, adaptaciones) no cuentan.
+_DISC = r'(?:discapacidad|diversidad funcional)'
+RES_TURNO_RX = re.compile(r'(?:en |\()?(?:el )?turno (?:de )?reserv(?:a|ado) (?:a|para|de) (?:las )?personas con ' + _DISC, re.I)
+RES_TOTAL_RX = re.compile(r'\bse reservar?[áa]?n? (\w+)(?: plazas?)? (?:para ser cubiertas? por|para el acceso a) (?:las )?personas con (?:un grado de )?' + _DISC, re.I)
+RES_TABLA_RX = re.compile(r'Turno libre N[uú]mero de plazas convocadas:? Acceso general Discapacidad Total (\d[\d.]*) (\d+) (\d[\d.]*)')
+RES_TITULO_RX = re.compile(r'(?:reserva|turno)(?: de plazas)? (?:para|de|por) (?:las )?(?:personas con )?' + _DISC, re.I)
+
+
+def reserva(titulo, texto):
+    """Reserva para personas con discapacidad fuera de la promoción interna: {'n': plazas o None, 'den': [denominaciones]}, o None si el anuncio no lo dice claro."""
+    if not re.search(_DISC, titulo + ' ' + (texto or ''), re.I): return None
+    t = re.sub(r'\s+', ' ', texto or '')
+    m = RES_TABLA_RX.search(t)
+    if m:
+        a, r, tot = (int(x.replace('.', '')) for x in m.groups())
+        if a + r == tot: return {'n': r, 'den': []} if r else None  # el cuadro manda; si no suma, la tabla se ha leído mal
+    for m in RES_TOTAL_RX.finditer(t):
+        antes = t[max(0, m.start() - 110):m.start()].lower()
+        antes = antes[max(0, antes.rfind('total')):]
+        if 'interna' in antes or not n_(m.group(1)): continue
+        return {'n': n_(m.group(1)), 'den': []}
+    n, den, hay = 0, [], False
+    if len(t) < 6000:  # en los anuncios largos la fórmula aparece en normas de procedimiento, no en la lista de plazas
+        for f in re.split(r'(?<=[a-záéíóú)])[.;] (?=[A-ZÁÉÍÓÚ–-])', t):
+            if 'interna' in f.lower() or not RES_TURNO_RX.search(f): continue
+            hay = True
+            q = plazas(f + '.')
+            if len(q) != 1 or len(re.findall(r'\bplazas?\b', f, re.I)) != 1:
+                n = None
+                break
+            n += q[0]['n']
+            den.append({'n': q[0]['n'], 'den': re.sub(r' de la plantilla de personal.*', '', q[0]['den'])})
+    if hay: return {'n': n or None, 'den': den if n else []}
+    if RES_TITULO_RX.search(titulo) and 'libre' in titulo.lower(): return {'n': None, 'den': []}
+    return None
+
+
 def extraer(x):
     t = x.get('texto') or ''
     tit = x['titulo']
@@ -224,7 +261,7 @@ def extraer(x):
     return {'id': x['id'], 'fecha': x['fecha'], 'tipo': x['tipo'] if x.get('sec') == '2A' else tipo_de(tit), 'sec': x.get('sec', '2B'), 'titulo': tit, 'dep': x['dep'], 'ep': x.get('ep'),
             'org': org, 'mun': mun, 'prov': prov, 'plazas': pz, 'total': sum(p['n'] for p in pz) or None,
             'cat': categoria(base), 'sistema': sistema, 'turno': turno, 'plazo': plazo, 'interno': interno,
-            'grupos': gr, 'grupo_origen': gr_origen,
+            'grupos': gr, 'grupo_origen': gr_origen, 'reserva': reserva(tit, t),
             'bases': {'boletin': bo.group(1), 'num': bo.group(2), 'fecha': bo.group(3)} if bo else None,
             'html': x.get('html'), 'pdf': x.get('pdf'), 'resumen': t[:600] if t else None}
 
