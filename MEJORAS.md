@@ -15,6 +15,7 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 - 26/12/2026 (captación diaria de Titus): páginas de ayuntamiento enlazadas entre sí («Otros ayuntamientos de la provincia con plazo abierto», `cerca_mun`) y, en los que tienen 3 o más convocatorias en el último año, preguntas frecuentes con `FAQPage` (`faq_mun`): si hay plazo abierto, plazas y tipos del último año y dónde están las bases. Solo cifras del BOE.
 - 27/12/2026 (captación diaria de Titus): lectura de las convocatorias grandes del Estado. Tres fallos corregidos en `scripts/extraer.py`: las cifras con punto de millar se leían mal («2.704 plazas» de Policía Nacional salía como 704), la fórmula «para cubrir N plazas de acceso libre, y M por promoción interna» y los cuadros de la Administración General del Estado, Justicia y MIR no se leían (121 anuncios), y 18 oposiciones de acceso libre estaban en «Para funcionarios» porque su texto cita el reglamento de provisión de puestos. Esas fichas conservan su dirección (`data/urls_fijas.json`) y las más buscadas llevan en el título el nombre con el que se buscan (`ALIAS` en `src/build.py`). Las 2 fichas cuya dirección llevaba la cifra equivocada (Policía Nacional y formación sanitaria) cambian de dirección con redirección 301 (`dist/_redirects`).
 - 28/12/2026 (captación diaria de Titus): las páginas de tipo de plaza y provincia («Oposiciones de Policía Local en Sevilla») enseñan hasta seis convocatorias del mismo tipo con plazo abierto en otras provincias, primero las de su comunidad (`cerca_kp`), y ganan preguntas frecuentes con `FAQPage` (`faq_kp`): si hay plazo abierto, plazas del último año, ayuntamientos que más convocan y dónde están las bases. Solo cifras del BOE. Las que tienen `noindex` no llevan preguntas.
+- 29/12/2026 (captación diaria de Titus): `/oposiciones-discapacidad`, las convocatorias cuyo anuncio reserva plazas a personas con discapacidad, con tabla de plazas reservadas y cierre de las abiertas y FAQ. El dato es el campo `reserva` de `scripts/extraer.py`: solo fórmulas inequívocas («en turno reservado a personas con discapacidad», «se reservarán N para ser cubiertas por…», los cuadros del Estado) y sin la promoción interna; las menciones sueltas, como tasas o adaptaciones, no cuentan. También sale en la ficha de cada una. Enlazada desde el pie, plazos abiertos, la guía del cupo y `llms.txt`.
 
 ## Pendientes
 
@@ -34,6 +35,7 @@ Registro de las mejoras semanales: una línea por mejora, con su fecha. Antes de
 
 ### Lectura de plazas
 
+- Cifras escritas con palabras compuestas («noventa y siete plazas de acceso libre, y ciento doce por promoción interna»): no se leen, y en BOE-A-2025-27070 y BOE-A-2025-27069 sale 1 plaza en su lugar. Al corregirlo, fijar antes la dirección en `data/urls_fijas.json`.
 - Convocatorias del Estado con varias categorías en una sola frase («191 plazas de acceso libre: 90 en la categoría de…»): siguen sin número.
 - Anuncios que no son convocatorias pero se tratan como tales: notas de corte de judicaturas y cambios en la composición de comisiones evaluadoras (unos 80 al año).
 
